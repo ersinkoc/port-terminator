@@ -15,11 +15,28 @@ export interface IProcessInfo {
   user?: string;
 }
 
+/** Result of a port lookup: killable processes plus sockets with no visible owner. */
+export interface IPortLookup {
+  processes: IProcessInfo[];
+  /**
+   * Sockets bound to the port whose owning process could not be identified,
+   * typically because it belongs to another user and the caller is not root.
+   */
+  hiddenListeners: number;
+}
+
 export interface IPlatformImplementation {
   findProcessesByPort(port: number, protocol?: string): Promise<IProcessInfo[]>;
+  /**
+   * Sends the termination signal (SIGTERM, or SIGKILL when `force`) and
+   * resolves `true` once it was delivered or the process was already gone.
+   * Waiting for the process to exit is up to the caller.
+   */
   killProcess(pid: number, force?: boolean): Promise<boolean>;
   isPortAvailable(port: number, protocol?: string): Promise<boolean>;
   isProcessRunning(pid: number): Promise<boolean>;
+  /** Optional richer lookup that also reports listeners without a visible owner. */
+  lookupPort?(port: number, protocol?: string): Promise<IPortLookup>;
 }
 
 export interface ICommandResult {
@@ -45,8 +62,15 @@ export interface ICliOptions {
 export interface ITerminationResult {
   port: number;
   success: boolean;
+  /** Processes that were terminated. */
   processes: IProcessInfo[];
   error?: string;
+}
+
+/** Outcome of {@link ProcessKiller.terminateProcesses}. */
+export interface IKillOutcome {
+  killed: IProcessInfo[];
+  failed: Array<{ process: IProcessInfo; error: string }>;
 }
 
 export type Platform = 'win32' | 'darwin' | 'linux';

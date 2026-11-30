@@ -1,7 +1,12 @@
 import type { IPortTerminatorOptions, IProcessInfo, ITerminationResult } from './types';
 import { ProcessFinder } from './core/process-finder';
 import { ProcessKiller } from './core/process-killer';
-import { validatePort, validatePorts, validateTimeout, normalizeProtocol } from './utils/validators';
+import {
+  validatePort,
+  validatePorts,
+  validateTimeout,
+  normalizeProtocol,
+} from './utils/validators';
 import { TimeoutError } from './errors';
 import { Logger } from './utils/logger';
 
@@ -28,38 +33,39 @@ export class PortTerminator {
    *
    * @param options - Configuration options for process termination
    * @param options.method - Protocol to target: 'tcp', 'udp', or 'both' (default: 'both')
-   * @param options.timeout - Overall operation timeout in milliseconds (default: 30000)
-   * @param options.force - Whether to force kill without graceful timeout (default: false)
-   * @param options.silent - Suppress all output except errors (default: false)
-   * @param options.gracefulTimeout - Graceful shutdown timeout in milliseconds (default: 5000)
+   * @param options.timeout - Overall time limit in milliseconds for one terminate call, and the
+   *   default for `waitForPort` (default: 30000; 0 disables the limit for terminate calls)
+   * @param options.force - Send SIGKILL (`taskkill /F`) immediately instead of SIGTERM first (default: false)
+   * @param options.silent - Suppress all output (default: false)
+   * @param options.gracefulTimeout - How long to wait after SIGTERM before escalating to SIGKILL, in ms (default: 5000)
+   * @throws {Error} If an option has an invalid value
    */
   constructor(options: IPortTerminatorOptions = {}) {
-    this.processFinder = new ProcessFinder();
-    this.processKiller = new ProcessKiller();
-
     this.options = {
-      method: options.method !== undefined ? normalizeProtocol(options.method) : 'both',
-      timeout: options.timeout !== undefined ? options.timeout : 30000,
+      method: normalizeProtocol(options.method),
+      timeout: options.timeout !== undefined ? validateTimeout(options.timeout) : 30000,
       force: options.force || false,
       silent: options.silent || false,
-      gracefulTimeout: options.gracefulTimeout !== undefined ? options.gracefulTimeout : 5000,
+      gracefulTimeout:
+        options.gracefulTimeout !== undefined
+          ? validateTimeout(options.gracefulTimeout, 'gracefulTimeout')
+          : 5000,
     };
 
+    this.processFinder = new ProcessFinder();
+    this.processKiller = new ProcessKiller();
     this.logger = new Logger('info', this.options.silent);
   }
 
   /**
-   * Terminates processes running on the specified port(s).
+   * Terminates processes listening on the specified port(s).
    *
    * @param port - Port number or array of port numbers to terminate
-   * @returns Promise resolving to true if all processes were successfully terminated
+   * @returns Promise resolving to true if every port is free of listeners afterwards
    *
    * @example
    * ```typescript
-   * // Single port
    * await terminator.terminate(3000);
-   *
-   * // Multiple ports
    * await terminator.terminate([3000, 3001, 8080]);
    * ```
    */
@@ -81,125 +87,60 @@ export class PortTerminator {
    *
    * @param ports - Array of port numbers to terminate
    * @returns Promise resolving to Map of port numbers to success status
-   *
-   * @example
-   * ```typescript
-   * const results = await terminator.terminateMultiple([3000, 3001, 8080]);
-   * for (const [port, success] of results) {
-   *   console.log(`Port ${port}: ${success ? 'terminated' : 'failed'}`);
-   * }
-   * ```
    */
   async terminateMultiple(ports: number[]): Promise<Map<number, boolean>> {
-    const validatedPorts = validatePorts(ports);
+    const details = await this.terminateWithDetails(ports);
     const results = new Map<number, boolean>();
 
-    const protocol = this.options.method;
-
-    await Promise.all(
-      validatedPorts.map(async (port) => {
-        try {
-          this.logger.debug(`Finding processes on port ${port}`);
-          const processes = await this.processFinder.findByPort(port, protocol);
-
-          if (processes.length === 0) {
-            this.logger.warn(`No processes found on port ${port}`);
-            results.set(port, true);
-            return;
-          }
-
-          this.logger.info(`Found ${processes.length} process(es) on port ${port}`);
-
-          const killedProcesses = await this.processKiller.killProcessesByPort(
-            port,
-            this.options.force,
-            this.options.gracefulTimeout,
-            protocol
-          );
-
-          const success = killedProcesses.length === processes.length;
-          results.set(port, success);
-
-          if (success) {
-            this.logger.info(
-              `Successfully terminated ${killedProcesses.length} process(es) on port ${port}`
-            );
-          } else {
-            this.logger.error(`Failed to terminate some processes on port ${port}`);
-          }
-        } catch (error) {
-          this.logger.error(
-            `Error terminating processes on port ${port}: ${error instanceof Error ? error.message : 'Unknown error'}`
-          );
-          results.set(port, false);
-        }
-      })
-    );
+    for (const result of details) {
+      results.set(result.port, result.success);
+      if (result.error) {
+        this.logger.error(`Port ${result.port}: ${result.error}`);
+      } else if (result.processes.length > 0) {
+        this.logger.info(
+          `Successfully terminated ${result.processes.length} process(es) on port ${result.port}`
+        );
+      } else {
+        this.logger.warn(`No processes found on port ${result.port}`);
+      }
+    }
 
     return results;
   }
 
   /**
-   * Gets information about processes running on a specific port.
+   * Gets information about the processes listening on a specific port.
    *
    * @param port - Port number to check
    * @returns Promise resolving to array of process information objects
-   *
-   * @example
-   * ```typescript
-   * const processes = await terminator.getProcesses(3000);
-   * processes.forEach(proc => {
-   *   console.log(`PID: ${proc.pid}, Name: ${proc.name}`);
-   * });
-   * ```
    */
   async getProcesses(port: number): Promise<IProcessInfo[]> {
     const validatedPort = validatePort(port);
-    const protocol = this.options.method;
-
     this.logger.debug(`Getting processes on port ${validatedPort}`);
-
-    return this.processFinder.findByPort(validatedPort, protocol);
+    return this.processFinder.findByPort(validatedPort, this.options.method);
   }
 
   /**
-   * Checks if a port is available (no processes running on it).
+   * Checks if a port is available (nothing is listening on it).
    *
    * @param port - Port number to check
    * @returns Promise resolving to true if port is available, false otherwise
-   *
-   * @example
-   * ```typescript
-   * const available = await terminator.isPortAvailable(3000);
-   * console.log(available ? 'Port is free' : 'Port is in use');
-   * ```
    */
   async isPortAvailable(port: number): Promise<boolean> {
-    const validatedPort = validatePort(port);
-    const protocol = this.options.method;
-
-    return this.processFinder.isPortAvailable(validatedPort, protocol);
+    return this.processFinder.isPortAvailable(validatePort(port), this.options.method);
   }
 
   /**
-   * Waits for a port to become available, with optional timeout.
+   * Waits for a port to become available.
    *
    * @param port - Port number to wait for
-   * @param timeout - Optional timeout in milliseconds (defaults to instance timeout)
+   * @param timeout - Optional timeout in milliseconds (defaults to the instance `timeout`)
    * @returns Promise resolving to true when port becomes available
    * @throws {TimeoutError} If port doesn't become available within timeout
-   *
-   * @example
-   * ```typescript
-   * // Wait up to 10 seconds for port 3000 to be free
-   * await terminator.waitForPort(3000, 10000);
-   * console.log('Port 3000 is now available');
-   * ```
    */
   async waitForPort(port: number, timeout?: number): Promise<boolean> {
     const validatedPort = validatePort(port);
     const timeoutMs = timeout !== undefined ? validateTimeout(timeout) : this.options.timeout;
-    const protocol = this.options.method;
 
     this.logger.debug(
       `Waiting for port ${validatedPort} to become available (timeout: ${timeoutMs}ms)`
@@ -208,7 +149,7 @@ export class PortTerminator {
     const success = await this.processFinder.waitForPortToBeAvailable(
       validatedPort,
       timeoutMs,
-      protocol
+      this.options.method
     );
 
     if (!success) {
@@ -219,62 +160,90 @@ export class PortTerminator {
   }
 
   /**
-   * Terminates processes on multiple ports and returns detailed results.
+   * Terminates processes on multiple ports (concurrently) and returns detailed
+   * results in the order of `ports`. A port counts as successful when no
+   * process is left listening on it. The whole call is bounded by the
+   * `timeout` option.
    *
    * @param ports - Array of port numbers to terminate
    * @returns Promise resolving to array of termination result objects
-   *
-   * @example
-   * ```typescript
-   * const results = await terminator.terminateWithDetails([3000, 3001]);
-   * results.forEach(result => {
-   *   console.log(`Port ${result.port}: ${result.success ? 'OK' : 'Failed'}`);
-   *   console.log(`  Terminated ${result.processes.length} process(es)`);
-   *   if (result.error) console.log(`  Error: ${result.error}`);
-   * });
-   * ```
    */
   async terminateWithDetails(ports: number[]): Promise<ITerminationResult[]> {
-    const validatedPorts = validatePorts(ports);
-    const results: ITerminationResult[] = [];
-    const protocol = this.options.method;
+    const validatedPorts = [...new Set(validatePorts(ports))];
+    const deadline = this.options.timeout > 0 ? Date.now() + this.options.timeout : Infinity;
 
-    for (const port of validatedPorts) {
-      try {
-        const processes = await this.processFinder.findByPort(port, protocol);
-
-        if (processes.length === 0) {
-          results.push({
+    return Promise.all(
+      validatedPorts.map(async (port): Promise<ITerminationResult> => {
+        try {
+          return await this.withDeadline(this.terminatePort(port), deadline, port);
+        } catch (error) {
+          return {
             port,
-            success: true,
+            success: false,
             processes: [],
-          });
-          continue;
+            error: error instanceof Error ? error.message : String(error),
+          };
         }
+      })
+    );
+  }
 
-        const killedProcesses = await this.processKiller.killProcessesByPort(
-          port,
-          this.options.force,
-          this.options.gracefulTimeout,
-          protocol
-        );
+  private async terminatePort(port: number): Promise<ITerminationResult> {
+    this.logger.debug(`Finding processes on port ${port}`);
+    const { processes, hiddenListeners } = await this.processFinder.lookupPort(
+      port,
+      this.options.method
+    );
 
-        results.push({
-          port,
-          success: killedProcesses.length === processes.length,
-          processes: killedProcesses,
-        });
-      } catch (error) {
-        results.push({
+    if (processes.length === 0) {
+      if (hiddenListeners > 0) {
+        return {
           port,
           success: false,
           processes: [],
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
+          error: `Port ${port} is in use by a process that is not visible to the current user (try again with elevated privileges)`,
+        };
       }
+      return { port, success: true, processes: [] };
     }
 
-    return results;
+    this.logger.debug(`Found ${processes.length} process(es) on port ${port}`);
+    const { killed, failed } = await this.processKiller.terminateProcesses(
+      processes,
+      this.options.force,
+      this.options.gracefulTimeout
+    );
+
+    const result: ITerminationResult = { port, success: failed.length === 0, processes: killed };
+    if (failed.length > 0) {
+      result.error = failed
+        .map(({ process: info, error }) => `PID ${info.pid} (${info.name}): ${error}`)
+        .join('; ');
+    }
+    return result;
+  }
+
+  private async withDeadline<T>(operation: Promise<T>, deadline: number, port: number): Promise<T> {
+    if (deadline === Infinity) {
+      return operation;
+    }
+    // The operation keeps running after a timeout; make sure it cannot surface
+    // as an unhandled rejection.
+    operation.catch(() => undefined);
+
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new TimeoutError(`terminate(${port})`, this.options.timeout)),
+        Math.max(0, deadline - Date.now())
+      );
+    });
+
+    try {
+      return await Promise.race([operation, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 
@@ -415,4 +384,5 @@ export { ProcessKiller } from './core/process-killer';
 export { PortScanner } from './core/port-scanner';
 export { Logger } from './utils/logger';
 export { validatePort, validatePorts, parsePortRange } from './utils/validators';
+export { VERSION } from './version';
 export { getPlatform, isWindows, isMacOS, isLinux } from './utils/platform';

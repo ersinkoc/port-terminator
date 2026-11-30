@@ -26,6 +26,17 @@ const colors: IColorMap = {
   white: '\x1b[37m',
 };
 
+/**
+ * Colors are used only on terminals: never when NO_COLOR is set, always when
+ * FORCE_COLOR is set to anything but 0/false, otherwise when the stream is a TTY.
+ */
+function shouldUseColor(stream: NodeJS.WriteStream): boolean {
+  if (process.env.NO_COLOR !== undefined && process.env.NO_COLOR !== '') return false;
+  const force = process.env.FORCE_COLOR;
+  if (force !== undefined) return force !== '0' && force.toLowerCase() !== 'false';
+  return Boolean(stream && stream.isTTY);
+}
+
 const logLevels: Record<LogLevel, number> = {
   error: 0,
   warn: 1,
@@ -73,7 +84,8 @@ export class Logger implements ILogger {
 
     const timestamp = new Date().toISOString();
     const levelStr = level.toUpperCase().padEnd(5);
-    const coloredLevel = `${color}${levelStr}${colors.reset}`;
+    const stream = level === 'error' ? process.stderr : process.stdout;
+    const coloredLevel = shouldUseColor(stream) ? `${color}${levelStr}${colors.reset}` : levelStr;
 
     const formattedMessage = this.formatMessage(message, args);
 

@@ -39,7 +39,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
 
       // Args should not be mutated
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(2);
+      expect(args).toHaveLength(2);
       expect(args[0]).toBe('world');
       expect(args[1]).toBe('extra');
     });
@@ -51,7 +51,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('Number: %d and %d', ...args);
 
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(2);
+      expect(args).toHaveLength(2);
     });
 
     it('should not mutate args array when using %j placeholder', () => {
@@ -63,7 +63,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('Objects: %j and %j', ...args);
 
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(2);
+      expect(args).toHaveLength(2);
       expect(args[0]).toBe(obj1);
       expect(args[1]).toBe(obj2);
     });
@@ -75,7 +75,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('Mix: %s %d %j %s', ...args);
 
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(4);
+      expect(args).toHaveLength(4);
     });
 
     it('should not mutate args array with more args than placeholders', () => {
@@ -86,7 +86,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
 
       // Should not consume extra args
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(5);
+      expect(args).toHaveLength(5);
     });
 
     it('should not mutate args array when args are insufficient', () => {
@@ -96,7 +96,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('Need three: %s %s %s', ...args);
 
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(1);
+      expect(args).toHaveLength(1);
     });
 
     it('should preserve original args for multiple log calls', () => {
@@ -109,7 +109,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
 
       // Args should still be unchanged after multiple uses
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(2);
+      expect(args).toHaveLength(2);
     });
   });
 
@@ -177,7 +177,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('No args: %s', ...args);
 
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(0);
+      expect(args).toHaveLength(0);
     });
 
     it('should handle args with undefined values', () => {
@@ -187,7 +187,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('Values: %s %s %s', ...args);
 
       expect(args).toEqual(originalArgs);
-      expect(args.length).toBe(3);
+      expect(args).toHaveLength(3);
       expect(args[0]).toBeUndefined();
       expect(args[1]).toBeNull();
     });
@@ -226,7 +226,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       expect(duration).toBeLessThan(1000);
 
       // Args should still be intact
-      expect(args.length).toBe(100);
+      expect(args).toHaveLength(100);
     });
   });
 });

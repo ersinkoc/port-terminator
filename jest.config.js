@@ -10,17 +10,17 @@ module.exports = {
   coverageReporters: ['text', 'lcov', 'html'],
   coverageThreshold: {
     global: {
-      branches: 60,
-      functions: 60,
-      lines: 60,
-      statements: 60
+      branches: 85,
+      functions: 90,
+      lines: 95,
+      statements: 95
     }
   },
   testTimeout: 30000,
   verbose: true,
   transform: {
     '^.+\.ts$': ['ts-jest', {
-      tsconfig: 'tests/tsconfig.json'
+      tsconfig: 'tsconfig.test.json'
     }]
   }
 };

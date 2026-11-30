@@ -31,17 +31,3 @@ export function isLinux(): boolean {
 export function isUnix(): boolean {
   return isMacOS() || isLinux();
 }
-
-export function getShell(): string {
-  if (isWindows()) {
-    return process.env.COMSPEC || 'cmd.exe';
-  }
-  return process.env.SHELL || '/bin/sh';
-}
-
-export function getShellFlag(): string {
-  if (isWindows()) {
-    return '/c';
-  }
-  return '-c';
-}

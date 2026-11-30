@@ -5,19 +5,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Common Development Commands
 
 ### Build Commands
-- `npm run build` - Build the project (CJS, ESM, and types)
-- `npm run clean` - Clean the dist directory
-- `npm run typecheck` - Type check without emitting
+- `npm run build` - Build with tsup (dist/index.js CJS, dist/index.mjs ESM, .d.ts/.d.mts, dist/cli/index.js bin)
+- `npm run typecheck` - Type check src and tests without emitting
+- `npm run test:package` - Pack, install and smoke-test the tarball (after `npm run build`)
 
 ### Testing Commands
-- `npm test` - Run all tests with coverage
-- `npm run test:watch` - Run tests in watch mode
-- `npm run test:ci` - Run tests in CI mode with JUnit output
-- Run a single test file: `npx jest tests/unit/core/process-finder.test.ts`
+- `npm test` - Run all tests once
+- `npm run test:coverage` - Run tests with enforced coverage thresholds
+- `npm run check` - lint + typecheck + test:coverage
+- Run a single test file: `npx jest tests/unit/core/process-killer.test.ts`
 - Run tests matching pattern: `npx jest --testNamePattern="should find processes"`
 
 ### Code Quality Commands
-- `npm run lint` - Run ESLint
+- `npm run lint` - Run ESLint on src and tests (no warnings allowed)
 - `npm run lint:fix` - Run ESLint with auto-fix
 - `npm run format` - Format code with Prettier
 - `npm run format:check` - Check code formatting
@@ -51,10 +51,12 @@ The codebase follows a modular, platform-agnostic architecture with platform-spe
 
 4. **Error Handling**: Custom error classes in `src/errors/` for specific error scenarios (TimeoutError, PermissionError, etc.).
 
-5. **Process Communication**: All platform commands are executed via `child_process.exec` with careful command construction to prevent injection attacks.
+5. **Process Communication**: All platform commands are executed via `child_process.spawn` with an argument vector (no shell). Output parsing lives in `src/platforms/parsers.ts` as pure functions. Unix signals are sent with `process.kill`.
+
+6. **Safety**: Only listening sockets are matched (by local port). `ProcessKiller` refuses PID 0/1, Windows PID 4, the current process and its parent, and escalates SIGTERM → SIGKILL after `gracefulTimeout`.
 
 ### Testing Strategy
-- Unit tests for all modules with mocked platform commands
-- Integration tests that verify actual process termination
-- Platform-specific test files that validate command construction
-- 100% code coverage requirement enforced in Jest config
+- Unit tests use injected fakes (`tests/helpers/fake-platform.ts`, fake command runners) rather than mocking `child_process`
+- `tests/e2e/` starts real listeners on ephemeral ports and terminates them (only processes the tests spawned)
+- `tests/package/` smoke tests run against the installed tarball (ESM, CJS, bins)
+- Coverage thresholds are enforced in `jest.config.js`

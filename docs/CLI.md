@@ -58,7 +58,7 @@ port-terminator --range 8080-8090
 
 ### `-f, --force`
 
-Force kill processes without attempting graceful shutdown first.
+Send SIGKILL (Windows: `taskkill /F`) immediately, without trying SIGTERM first.
 
 ```bash
 port-terminator 3000 --force
@@ -67,7 +67,8 @@ port-terminator 3000 -f
 
 ### `-t, --timeout <ms>`
 
-Set overall operation timeout in milliseconds (default: 30000).
+Set the overall time limit in milliseconds (default: 30000). Ports that are not done within the
+limit are reported as failed. `0` disables the limit.
 
 ```bash
 port-terminator 3000 --timeout 10000
@@ -76,7 +77,7 @@ port-terminator 3000 -t 5000
 
 ### `-g, --graceful-timeout <ms>`
 
-Set graceful shutdown timeout in milliseconds (default: 5000).
+Set how long to wait after SIGTERM before escalating to SIGKILL, in milliseconds (default: 5000).
 
 ```bash
 port-terminator 3000 --graceful-timeout 2000
@@ -268,16 +269,39 @@ No output except errors:
 $ pt 3000 --silent
 # No output if successful
 
-$ pt 3000 --silent
-[2024-01-15T10:30:00.000Z] ERROR ProcessNotFoundError: No process found running on port 3000
+$ pt 80 --silent
+[2024-01-15T10:30:00.000Z] ERROR Successfully terminated 0 process(es) on 0/1 port(s)
+
+Failed ports:
+  - Port 80: PID 1234 (nginx): Permission denied when trying to kill process 1234
 ```
 
 ## Exit Codes
 
 The CLI returns different exit codes based on the operation result:
 
-- `0` - Success: All operations completed successfully
-- `1` - Error: One or more operations failed or an error occurred
+- `0` - Success: every port is free of listeners (including ports that had none)
+- `1` - Error: invalid usage, a lookup failed, or a process could not be terminated
+
+## Input Validation
+
+Arguments are parsed strictly so that a typo can never change what gets killed:
+
+- Ports must be decimal integers between 1 and 65535. `1e3`, `80abc`, `0x50` or
+  `'3000; rm -rf /'` are rejected (previously some of them were coerced, e.g. `1e3` to port 1).
+- Unknown options (`--forse`) and options without a value (`--timeout`) are errors.
+- Timeouts must be non-negative numbers of milliseconds.
+
+Every system command is run with an argument vector (`child_process.spawn` without a shell), so
+arguments are never interpreted by a shell.
+
+## Which processes are terminated
+
+Only processes **listening** on the port (TCP) or bound to it (UDP). Processes that merely have a
+connection to the port (browsers, HTTP clients, database clients), the `port-terminator` process
+itself and its parent shell are never terminated. If the port is held by a process that the
+current user cannot see (for example a service owned by root), the port is reported as failed
+instead of free.
 
 ## Error Handling
 
@@ -300,14 +324,14 @@ $ pt 80
 #### Invalid Port
 ```bash
 $ pt 70000
-[2024-01-15T10:30:00.000Z] ERROR InvalidPortError: Invalid port number: 70000. Port must be between 1 and 65535
+[2024-01-15T10:30:00.000Z] ERROR Invalid port: '70000' (expected an integer between 1 and 65535). Use --help for usage information.
 # Exit code: 1
 ```
 
 #### Invalid Range
 ```bash
 $ pt --range 3000-70000
-[2024-01-15T10:30:00.000Z] ERROR InvalidPortError: Invalid port number: 70000. Port must be between 1 and 65535
+[2024-01-15T10:30:00.000Z] ERROR Invalid port number: 70000. Port must be between 1 and 65535. Use --help for usage information.
 # Exit code: 1
 ```
 

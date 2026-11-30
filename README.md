@@ -13,7 +13,8 @@ Cross-platform utility to terminate processes running on specified ports with **
 - **Graceful & Force Kill**: Supports both graceful shutdown and force termination
 - **Protocol Support**: Target TCP, UDP, or both protocols
 - **Comprehensive API**: Rich set of utility functions for port management
-- **Production Ready**: 100% test coverage, robust error handling
+- **Safe by Default**: Only listeners are terminated — never connected clients, PID 0/1, the calling process or its parent
+- **Tested Against Real Processes**: End-to-end tests start real TCP/UDP/IPv6 listeners and terminate them
 
 ## 📦 Installation
 
@@ -59,9 +60,9 @@ pt 3000
 
 ```
 -r, --range <start-end>     Kill processes in port range (e.g., 3000-3005)
--f, --force                 Force kill without graceful timeout
--t, --timeout <ms>          Overall operation timeout (default: 30000)
--g, --graceful-timeout <ms> Graceful shutdown timeout (default: 5000)
+-f, --force                 Send SIGKILL immediately (Windows: taskkill /F)
+-t, --timeout <ms>          Overall time limit (default: 30000, 0 = none)
+-g, --graceful-timeout <ms> Wait after SIGTERM before SIGKILL (default: 5000)
 -m, --method <protocol>     Protocol to target: tcp, udp, or both (default: both)
 -n, --dry-run               Show what would be killed without actually killing
 -j, --json                  Output results in JSON format
@@ -69,6 +70,10 @@ pt 3000
 -h, --help                  Show help message
 -v, --version               Show version number
 ```
+
+Arguments are validated strictly: invalid ports (`70000`, `1e3`, `80abc`), unknown options and
+missing option values exit with code `1` instead of being ignored. Exit code `0` means every port
+is free of listeners afterwards (including ports that had none).
 
 ## 📚 Programmatic Usage
 
@@ -95,9 +100,9 @@ import { PortTerminator } from '@oxog/port-terminator';
 
 const terminator = new PortTerminator({
   method: 'tcp',           // Only target TCP processes
-  force: false,            // Try graceful shutdown first
-  gracefulTimeout: 5000,   // Wait 5s for graceful shutdown
-  timeout: 30000,          // Overall operation timeout
+  force: false,            // Send SIGTERM first...
+  gracefulTimeout: 5000,   // ...and SIGKILL if still running after 5s
+  timeout: 30000,          // Time limit for one terminate call (0 = none)
   silent: false            // Enable logging
 });
 
@@ -220,22 +225,20 @@ interface ITerminationResult {
 ## 🔧 Platform Support
 
 ### Windows
-- Uses `netstat -ano` to find processes
-- Uses `taskkill` for termination
-- Supports both TCP and UDP protocols
-- Handles Windows-specific process information
+- Uses `netstat -ano` to find listeners (works on localized Windows), `tasklist` and WMIC/PowerShell for process details
+- Uses `taskkill`, escalating to `taskkill /F`
+- Supports TCP and UDP, IPv4 and IPv6
 
 ### macOS
-- Uses `lsof -i :<port>` to find processes (with fallback to `netstat`)
-- Uses `kill` signals for termination (SIGTERM → SIGKILL)
-- Full process information including command and user
-- Handles macOS-specific permissions
+- Uses `lsof` (listening sockets only), with BSD `netstat` to detect sockets owned by other users
+- Uses signals for termination (SIGTERM → SIGKILL)
 
 ### Linux
-- Uses `lsof -i :<port>` with fallback to `netstat -tulpn`
-- Uses `kill` signals for termination (SIGTERM → SIGKILL)
-- Supports various Linux distributions
-- Network namespace awareness
+- Uses `ss`, falling back to `lsof` and then `netstat` (one of them must be installed; otherwise lookups throw instead of reporting the port as free)
+- Uses signals for termination (SIGTERM → SIGKILL)
+
+Ports held by another user's process (e.g. a root-owned service when not running as root) are
+reported as busy, and `terminate` reports them as failed. See [docs/PLATFORMS.md](docs/PLATFORMS.md).
 
 ## 🧪 Examples
 
@@ -309,10 +312,10 @@ async function manageDockerPort(port: number) {
 
 ## 🔒 Security
 
-- **Input Validation**: All inputs are validated and sanitized
-- **Permission Handling**: Graceful handling of permission errors
-- **Safe Command Execution**: Protected against command injection
-- **Error Boundaries**: Comprehensive error handling and reporting
+- **Input Validation**: Ports must be integers 1-65535 (strings must be plain digits); invalid values throw before any command runs
+- **No Shell**: System tools are run with `spawn` and an argument vector, never through a shell
+- **Never the Wrong Process**: Only listening sockets are matched (by local port); PID 0/1, Windows PID 4, the calling process and its parent are never terminated
+- **Permission Handling**: `PermissionError` for processes of other users
 
 ## 📊 Performance
 

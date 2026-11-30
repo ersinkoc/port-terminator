@@ -1,84 +1,169 @@
 import type { ICliOptions } from '../types';
-import { validatePort, parsePortRange, normalizeProtocol } from './validators';
+import { validatePort, parsePortRange, normalizeProtocol, validateTimeout } from './validators';
 
-interface IArgument {
-  name: string;
-  value: string | boolean | number;
-  hasValue: boolean;
+const BOOLEAN_FLAGS = ['help', 'version', 'force', 'silent', 'dry-run', 'json'] as const;
+const VALUE_FLAGS = ['timeout', 'graceful-timeout', 'method', 'range'] as const;
+
+const SHORT_FLAGS: Record<string, string> = {
+  h: 'help',
+  v: 'version',
+  f: 'force',
+  s: 'silent',
+  n: 'dry-run',
+  j: 'json',
+  t: 'timeout',
+  g: 'graceful-timeout',
+  m: 'method',
+  r: 'range',
+};
+
+/** Thrown for invalid command-line usage (unknown option, bad value, bad port). */
+export class UsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UsageError';
+  }
 }
 
+function isBooleanFlag(name: string): boolean {
+  return (BOOLEAN_FLAGS as readonly string[]).includes(name);
+}
+
+function isValueFlag(name: string): boolean {
+  return (VALUE_FLAGS as readonly string[]).includes(name);
+}
+
+function parseMilliseconds(name: string, value: string): number {
+  const trimmed = value.trim();
+  const ms = /^\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : NaN;
+  try {
+    return validateTimeout(ms, name);
+  } catch {
+    throw new UsageError(`Invalid value for --${name}: '${value}' (expected milliseconds >= 0)`);
+  }
+}
+
+/**
+ * Strict parser for the `port-terminator` / `pt` command line. Unknown options,
+ * missing option values and invalid ports are errors rather than being
+ * silently ignored, so a typo can never change which processes get killed.
+ */
 export class CommandParser {
   private args: string[];
-  private parsed: IArgument[] = [];
 
   constructor(args: string[] = process.argv.slice(2)) {
     this.args = args;
   }
 
+  /** @throws {UsageError} */
   public parse(): ICliOptions {
-    this.parsed = this.parseArguments();
-
     const options: ICliOptions = {};
     const ports: number[] = [];
+    let onlyPositionals = false;
 
-    for (const arg of this.parsed) {
-      switch (arg.name) {
-        case 'help':
-        case 'h':
-          options.help = true;
-          break;
-        case 'version':
-        case 'v':
-          options.version = true;
-          break;
-        case 'force':
-        case 'f':
-          options.force = true;
-          break;
-        case 'silent':
-        case 's':
-          options.silent = true;
-          break;
-        case 'dry-run':
-        case 'n':
-          options.dryRun = true;
-          break;
-        case 'json':
-        case 'j':
-          options.json = true;
-          break;
+    const apply = (name: string, value: string | undefined, display: string): void => {
+      if (isBooleanFlag(name)) {
+        if (value !== undefined) {
+          throw new UsageError(`Option ${display} does not take a value`);
+        }
+        switch (name) {
+          case 'help':
+            options.help = true;
+            break;
+          case 'version':
+            options.version = true;
+            break;
+          case 'force':
+            options.force = true;
+            break;
+          case 'silent':
+            options.silent = true;
+            break;
+          case 'dry-run':
+            options.dryRun = true;
+            break;
+          case 'json':
+            options.json = true;
+            break;
+        }
+        return;
+      }
+
+      if (!isValueFlag(name)) {
+        throw new UsageError(`Unknown option: ${display}`);
+      }
+      if (value === undefined || value === '') {
+        throw new UsageError(`Option ${display} requires a value`);
+      }
+
+      switch (name) {
         case 'timeout':
-        case 't':
-          if (typeof arg.value === 'number') {
-            options.timeout = arg.value;
-          }
+          options.timeout = parseMilliseconds(name, value);
           break;
         case 'graceful-timeout':
-        case 'g':
-          if (typeof arg.value === 'number') {
-            options.gracefulTimeout = arg.value;
-          }
+          options.gracefulTimeout = parseMilliseconds(name, value);
           break;
         case 'method':
-        case 'm':
-          if (typeof arg.value === 'string') {
-            // Validate and normalize the protocol value
-            options.method = normalizeProtocol(arg.value);
+          try {
+            options.method = normalizeProtocol(value);
+          } catch (error) {
+            throw new UsageError((error as Error).message);
           }
           break;
         case 'range':
-        case 'r':
-          if (typeof arg.value === 'string') {
-            options.range = arg.value;
-            const rangePorts = parsePortRange(arg.value);
-            ports.push(...rangePorts);
+          try {
+            ports.push(...parsePortRange(value));
+          } catch (error) {
+            throw new UsageError((error as Error).message);
           }
+          options.range = value;
           break;
-        case 'port':
-          if (typeof arg.value === 'number') {
-            ports.push(arg.value);
-          }
+      }
+    };
+
+    for (let i = 0; i < this.args.length; i++) {
+      const arg = this.args[i];
+
+      if (onlyPositionals || !arg.startsWith('-') || arg === '-') {
+        try {
+          ports.push(validatePort(arg));
+        } catch {
+          throw new UsageError(`Invalid port: '${arg}' (expected an integer between 1 and 65535)`);
+        }
+        continue;
+      }
+
+      if (arg === '--') {
+        onlyPositionals = true;
+        continue;
+      }
+
+      if (arg.startsWith('--')) {
+        const body = arg.slice(2);
+        const eq = body.indexOf('=');
+        const name = eq === -1 ? body : body.slice(0, eq);
+        let value = eq === -1 ? undefined : body.slice(eq + 1);
+        if (value === undefined && isValueFlag(name)) {
+          value = this.args[++i];
+        }
+        apply(name, value, `--${name}`);
+        continue;
+      }
+
+      // Short flags, possibly grouped (-fj); a value flag must come last (-fg 1000).
+      const letters = arg.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const name = SHORT_FLAGS[letters[j]];
+        if (!name) {
+          throw new UsageError(`Unknown option: -${letters[j]}`);
+        }
+        if (isValueFlag(name)) {
+          const rest = letters.slice(j + 1);
+          const value = rest !== '' ? rest : this.args[++i];
+          apply(name, value, `-${letters[j]}`);
           break;
+        }
+        apply(name, undefined, `-${letters[j]}`);
       }
     }
 
@@ -89,189 +174,8 @@ export class CommandParser {
     return options;
   }
 
-  private parseArguments(): IArgument[] {
-    const parsed: IArgument[] = [];
-
-    for (let i = 0; i < this.args.length; i++) {
-      const arg = this.args[i];
-
-      if (arg.startsWith('--')) {
-        const longArg = this.parseLongArgument(arg, i);
-        parsed.push(longArg.argument);
-        if (longArg.skipNext) {
-          i++;
-        }
-      } else if (arg.startsWith('-') && arg.length > 1) {
-        const shortArgs = this.parseShortArguments(arg, i);
-        parsed.push(...shortArgs.arguments);
-        if (shortArgs.skipNext) {
-          i++;
-        }
-      } else {
-        const portValue = this.parsePortValue(arg);
-        if (portValue !== null) {
-          parsed.push({
-            name: 'port',
-            value: portValue,
-            hasValue: true,
-          });
-        }
-      }
-    }
-
-    return parsed;
-  }
-
-  private parseLongArgument(
-    arg: string,
-    index: number
-  ): { argument: IArgument; skipNext: boolean } {
-    const name = arg.substring(2);
-    const equalIndex = name.indexOf('=');
-
-    if (equalIndex !== -1) {
-      const argName = name.substring(0, equalIndex);
-      const argValue = name.substring(equalIndex + 1);
-      return {
-        argument: {
-          name: argName,
-          value: this.parseValue(argValue),
-          hasValue: true,
-        },
-        skipNext: false,
-      };
-    }
-
-    if (this.isBooleanFlag(name)) {
-      return {
-        argument: {
-          name,
-          value: true,
-          hasValue: false,
-        },
-        skipNext: false,
-      };
-    }
-
-    const nextArg = this.args[index + 1];
-    if (nextArg && !nextArg.startsWith('-')) {
-      return {
-        argument: {
-          name,
-          value: this.parseValue(nextArg),
-          hasValue: true,
-        },
-        skipNext: true,
-      };
-    }
-
-    return {
-      argument: {
-        name,
-        value: true,
-        hasValue: false,
-      },
-      skipNext: false,
-    };
-  }
-
-  private parseShortArguments(
-    arg: string,
-    index: number
-  ): { arguments: IArgument[]; skipNext: boolean } {
-    const flags = arg.substring(1);
-    const parsedArgs: IArgument[] = [];
-    let skipNext = false;
-
-    for (let i = 0; i < flags.length; i++) {
-      const flag = flags[i];
-      const flagName = this.getShortFlagName(flag);
-
-      if (i === flags.length - 1 && !this.isBooleanFlag(flagName)) {
-        const nextArg = this.args[index + 1];
-        if (nextArg && !nextArg.startsWith('-')) {
-          parsedArgs.push({
-            name: flagName,
-            value: this.parseValue(nextArg),
-            hasValue: true,
-          });
-          skipNext = true;
-        } else {
-          parsedArgs.push({
-            name: flagName,
-            value: true,
-            hasValue: false,
-          });
-        }
-      } else {
-        parsedArgs.push({
-          name: flagName,
-          value: true,
-          hasValue: false,
-        });
-      }
-    }
-
-    return { arguments: parsedArgs, skipNext };
-  }
-
-  private parseValue(value: string): string | number | boolean {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-
-    const numValue = Number(value);
-    if (!isNaN(numValue) && isFinite(numValue)) {
-      return numValue;
-    }
-
-    return value;
-  }
-
-  private parsePortValue(value: string): number | null {
-    try {
-      return validatePort(value);
-    } catch {
-      return null;
-    }
-  }
-
-  private isBooleanFlag(name: string): boolean {
-    const booleanFlags = [
-      'help',
-      'h',
-      'version',
-      'v',
-      'force',
-      'f',
-      'silent',
-      's',
-      'dry-run',
-      'n',
-      'json',
-      'j',
-    ];
-    return booleanFlags.includes(name);
-  }
-
-  private getShortFlagName(flag: string): string {
-    const shortFlagMap: Record<string, string> = {
-      h: 'help',
-      v: 'version',
-      f: 'force',
-      s: 'silent',
-      n: 'dry-run',
-      j: 'json',
-      t: 'timeout',
-      g: 'graceful-timeout',
-      m: 'method',
-      r: 'range',
-    };
-
-    return shortFlagMap[flag] || flag;
-  }
-
+  /** @throws {UsageError} */
   public static parseArgs(args?: string[]): ICliOptions {
-    const parser = new CommandParser(args);
-    return parser.parse();
+    return new CommandParser(args).parse();
   }
 }

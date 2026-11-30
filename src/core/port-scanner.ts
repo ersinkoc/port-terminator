@@ -1,11 +1,24 @@
 import { ProcessFinder } from './process-finder';
 import type { IProcessInfo } from '../types';
+import { validatePort } from '../utils/validators';
+
+const SCAN_CONCURRENCY = 8;
+
+function validateCount(value: number, name: string): number {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`Invalid ${name}: ${value}. Must be a positive integer`);
+  }
+  return value;
+}
 
 export class PortScanner {
   private processFinder: ProcessFinder;
 
-  constructor() {
-    this.processFinder = new ProcessFinder();
+  /**
+   * @param processFinder - Finder to use; defaults to one for the current OS.
+   */
+  constructor(processFinder?: ProcessFinder) {
+    this.processFinder = processFinder ?? new ProcessFinder();
   }
 
   async scanPort(
@@ -16,11 +29,11 @@ export class PortScanner {
     available: boolean;
     processes: IProcessInfo[];
   }> {
-    const processes = await this.processFinder.findByPort(port, protocol);
+    const { processes, hiddenListeners } = await this.processFinder.lookupPort(port, protocol);
 
     return {
-      port,
-      available: processes.length === 0,
+      port: validatePort(port),
+      available: processes.length === 0 && hiddenListeners === 0,
       processes,
     };
   }
@@ -39,15 +52,19 @@ export class PortScanner {
     >
   > {
     const results = new Map();
+    ports.forEach((port) => validatePort(port));
 
-    await Promise.all(
-      ports.map(async (port) => {
-        const result = await this.scanPort(port, protocol);
-        results.set(port, result);
-      })
-    );
+    // Each lookup spawns system tools; bound the concurrency so scanning a
+    // large range does not exhaust process or file-descriptor limits.
+    const queue = [...ports];
+    const worker = async (): Promise<void> => {
+      for (let port = queue.shift(); port !== undefined; port = queue.shift()) {
+        results.set(port, await this.scanPort(port, protocol));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(SCAN_CONCURRENCY, queue.length) }, worker));
 
-    return results;
+    return new Map(ports.map((port) => [port, results.get(port)]));
   }
 
   async scanPortRange(
@@ -59,6 +76,11 @@ export class PortScanner {
     availablePorts: number[];
     busyPorts: Map<number, IProcessInfo[]>;
   }> {
+    validatePort(start);
+    validatePort(end);
+    if (start > end) {
+      throw new Error(`Invalid port range: ${start}-${end}. Start port must be <= end port`);
+    }
     const ports: number[] = [];
 
     for (let port = start; port <= end; port++) {
@@ -89,6 +111,8 @@ export class PortScanner {
     maxAttempts = 100,
     protocol?: string
   ): Promise<number | null> {
+    validatePort(startPort);
+    validateCount(maxAttempts, 'maxAttempts');
     for (let i = 0; i < maxAttempts; i++) {
       const port = startPort + i;
 
@@ -113,6 +137,9 @@ export class PortScanner {
     maxAttempts = 1000,
     protocol?: string
   ): Promise<number[]> {
+    validateCount(count, 'count');
+    validatePort(startPort);
+    validateCount(maxAttempts, 'maxAttempts');
     const availablePorts: number[] = [];
     let attempts = 0;
     let currentPort = startPort;

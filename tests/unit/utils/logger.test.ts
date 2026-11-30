@@ -7,16 +7,57 @@ const mockConsoleError = jest.fn();
 const originalConsoleLog = console.log;
 const originalConsoleError = console.error;
 
+const originalEnv = { FORCE_COLOR: process.env.FORCE_COLOR, NO_COLOR: process.env.NO_COLOR };
+
+function restoreEnv(name: 'FORCE_COLOR' | 'NO_COLOR'): void {
+  if (originalEnv[name] === undefined) delete process.env[name];
+  else process.env[name] = originalEnv[name];
+}
+
 describe('Logger', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     console.log = mockConsoleLog;
     console.error = mockConsoleError;
+    // Most tests below assert the colored format.
+    process.env.FORCE_COLOR = '1';
+    delete process.env.NO_COLOR;
   });
 
   afterEach(() => {
     console.log = originalConsoleLog;
     console.error = originalConsoleError;
+    restoreEnv('FORCE_COLOR');
+    restoreEnv('NO_COLOR');
+  });
+
+  describe('color detection', () => {
+    it('omits ANSI codes when NO_COLOR is set', () => {
+      process.env.NO_COLOR = '1';
+      new Logger().error('plain');
+      expect(mockConsoleError.mock.calls[0][0]).not.toContain('\x1b[');
+    });
+
+    it('omits ANSI codes when FORCE_COLOR=0', () => {
+      process.env.FORCE_COLOR = '0';
+      new Logger().info('plain');
+      expect(mockConsoleLog.mock.calls[0][0]).not.toContain('\x1b[');
+    });
+
+    it('follows the TTY state of the stream when FORCE_COLOR is unset', () => {
+      delete process.env.FORCE_COLOR;
+      const original = process.stdout.isTTY;
+      try {
+        Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true });
+        new Logger().info('piped');
+        Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+        new Logger().info('terminal');
+      } finally {
+        Object.defineProperty(process.stdout, 'isTTY', { value: original, configurable: true });
+      }
+      expect(mockConsoleLog.mock.calls[0][0]).not.toContain('\x1b[');
+      expect(mockConsoleLog.mock.calls[1][0]).toContain('\x1b[34m');
+    });
   });
 
   describe('constructor', () => {
@@ -643,7 +684,7 @@ describe('Logger', () => {
       expect(circularResult).toBe('Circular: [Circular] test');
     });
 
-    it.skip('should hit default case and return match for unknown placeholders (line 109)', () => {
+    it('should hit default case and return match for unknown placeholders (line 109)', () => {
       const logger = new Logger('info', false);
       const formatMessage = (logger as any).formatMessage;
 
@@ -661,7 +702,6 @@ describe('Logger', () => {
         '%l',
         '%m',
         '%n',
-        '%o',
         '%p',
         '%q',
         '%r',

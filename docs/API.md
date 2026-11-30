@@ -24,7 +24,15 @@ constructor(options?: IPortTerminatorOptions)
 Creates a new PortTerminator instance with the specified options.
 
 **Parameters:**
-- `options` (optional): Configuration options
+- `options` (optional): Configuration options (see `IPortTerminatorOptions`)
+
+**Behavior:**
+- Only processes **listening** on a port (TCP) or bound to it (UDP) are terminated. Clients
+  connected to the port, the current process and its parent are never terminated.
+- A port counts as successfully terminated when nothing is left listening on it. A port with no
+  listener at all is a success; a port held by a process the current user cannot see is a
+  failure (`error` explains why).
+- Ports are processed concurrently and each terminate call is bounded by `timeout`.
 
 **Example:**
 ```typescript
@@ -179,10 +187,14 @@ Class for finding processes running on specified ports.
 ### Constructor
 
 ```typescript
-constructor()
+constructor(platform?: IPlatformImplementation)
 ```
 
-Creates a ProcessFinder instance with automatic platform detection.
+Creates a ProcessFinder for the current OS (or for the given platform implementation,
+e.g. a fake one in tests).
+
+All methods validate their arguments (`port` must be an integer 1-65535, `protocol` one of
+`tcp`/`udp`/`both`) and throw before running any system command.
 
 ### Methods
 
@@ -192,7 +204,18 @@ Creates a ProcessFinder instance with automatic platform detection.
 findByPort(port: number, protocol?: string): Promise<IProcessInfo[]>
 ```
 
-Finds all processes running on the specified port.
+Finds the processes **listening** on the specified port (TCP) or bound to it (UDP). Clients
+that are merely connected to the port are not returned.
+
+#### lookupPort(port, protocol?)
+
+```typescript
+lookupPort(port: number, protocol?: string): Promise<IPortLookup>
+```
+
+Like `findByPort`, but also returns `hiddenListeners`: the number of sockets bound to the port
+whose owning process is not visible to the current user (typically another user's process when
+not running as root). Such a port is busy even though `processes` is empty.
 
 **Parameters:**
 - `port`: Port number to search
@@ -220,7 +243,8 @@ Finds processes running on multiple ports.
 isPortAvailable(port: number, protocol?: string): Promise<boolean>
 ```
 
-Checks if a port is available.
+Checks if a port is available: nothing (including processes owned by other users, where the
+platform can detect them) is listening on it.
 
 #### waitForPortToBeAvailable(port, timeout?, protocol?)
 
@@ -245,10 +269,10 @@ Class for terminating processes.
 ### Constructor
 
 ```typescript
-constructor()
+constructor(platform?: IPlatformImplementation)
 ```
 
-Creates a ProcessKiller instance with automatic platform detection.
+Creates a ProcessKiller for the current OS (or for the given platform implementation).
 
 ### Methods
 
@@ -258,12 +282,22 @@ Creates a ProcessKiller instance with automatic platform detection.
 killProcess(pid: number, force?: boolean, gracefulTimeout?: number): Promise<boolean>
 ```
 
-Kills a specific process by PID.
+Terminates a process: sends SIGTERM (Windows: `taskkill /PID`), waits up to `gracefulTimeout`
+ms (default 5000) for it to exit, then sends SIGKILL (`taskkill /F /PID`) and waits up to 3 s
+for it to disappear. With `force: true` or `gracefulTimeout: 0` SIGKILL is sent immediately.
 
-**Parameters:**
-- `pid`: Process ID to kill
-- `force` (optional): Whether to force kill immediately
-- `gracefulTimeout` (optional): Time to wait for graceful shutdown
+Resolves `true` once the process is gone. Throws `ProcessKillError` if the process survives
+SIGKILL or the PID is protected (PID 0/1, Windows PID 4, the current process and its parent are
+never terminated), and `PermissionError` if the process belongs to another user.
+
+#### terminateProcesses(processes, force?, gracefulTimeout?)
+
+```typescript
+terminateProcesses(processes: IProcessInfo[], force?: boolean, gracefulTimeout?: number): Promise<IKillOutcome>
+```
+
+Terminates the given processes concurrently (each PID once) and returns
+`{ killed: IProcessInfo[]; failed: Array<{ process: IProcessInfo; error: string }> }`.
 
 #### killProcesses(pids, force?, gracefulTimeout?)
 
@@ -296,8 +330,11 @@ Class for scanning and analyzing port usage.
 ### Constructor
 
 ```typescript
-constructor()
+constructor(processFinder?: ProcessFinder)
 ```
+
+Lookups for several ports run with a concurrency limit of 8, so scanning a large range does not
+spawn thousands of processes at once.
 
 Creates a PortScanner instance.
 
@@ -414,10 +451,22 @@ Configuration options for PortTerminator instances.
 ```typescript
 interface IPortTerminatorOptions {
   method?: 'tcp' | 'udp' | 'both';    // Protocol to target (default: 'both')
-  timeout?: number;                    // Overall operation timeout (default: 30000)
-  force?: boolean;                     // Force kill without graceful timeout (default: false)
+  timeout?: number;                    // Time limit for one terminate call; default for waitForPort (default: 30000, 0 = no limit for terminate)
+  force?: boolean;                     // Send SIGKILL right away (default: false)
   silent?: boolean;                    // Suppress logging output (default: false)
-  gracefulTimeout?: number;            // Graceful shutdown timeout (default: 5000)
+  gracefulTimeout?: number;            // Wait after SIGTERM before SIGKILL (default: 5000)
+}
+```
+
+The constructor throws if `timeout` or `gracefulTimeout` is negative or not a finite number, or
+if `method` is not `tcp`, `udp` or `both`.
+
+### IPortLookup
+
+```typescript
+interface IPortLookup {
+  processes: IProcessInfo[];  // processes that can be terminated
+  hiddenListeners: number;    // sockets on the port whose owner is not visible to this user
 }
 ```
 
@@ -565,7 +614,9 @@ class ProcessKillError extends PortTerminatorError {
 validatePort(port: number | string): number
 ```
 
-Validates and normalizes a port number.
+Validates a port and returns it as a number. Numbers must be integers in 1-65535; strings must
+contain only decimal digits (surrounding whitespace is ignored). Values such as `'80abc'`, `'1e3'`,
+`'+80'` or `'3000; rm -rf /'` throw `InvalidPortError` instead of being coerced.
 
 #### validatePorts(ports)
 

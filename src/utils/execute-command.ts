@@ -2,54 +2,63 @@ import { spawn } from 'child_process';
 import type { ICommandResult } from '../types';
 import { CommandExecutionError } from '../errors';
 
+export interface IExecuteOptions {
+  /** Command timeout in milliseconds (default: 30000). */
+  timeoutMs?: number;
+  /** Exit codes that count as success (default: [0]). */
+  okExitCodes?: number[];
+}
+
+/** Signature of the function the platform implementations use to run tools. */
+export type CommandRunner = (
+  command: string,
+  args: string[],
+  options?: IExecuteOptions
+) => Promise<ICommandResult>;
+
+/** Exit code reported when the executable itself could not be found. */
+export const COMMAND_NOT_FOUND_EXIT_CODE = 127;
+
 /**
- * Executes a command using child_process.spawn and returns the result.
- * This is a shared utility extracted from platform-specific implementations
- * to eliminate code duplication (previously duplicated 3x across linux.ts,
- * macos.ts, and windows.ts).
+ * Runs an executable with an argument vector (never through a shell), so
+ * ports, PIDs and other arguments can never be interpreted as shell syntax.
  *
- * Uses spawn with argument arrays to prevent shell injection attacks.
- *
- * @param command - The command to execute
- * @param args - Array of arguments for the command
- * @param options - Optional configuration
- * @param options.timeoutMs - Command timeout in milliseconds (default: 30000)
- * @param options.windowsHide - Hide the subprocess window on Windows (default: false)
- * @returns Promise resolving to command result with stdout, stderr, and exitCode
- * @throws {CommandExecutionError} If the command fails or times out
+ * @throws {CommandExecutionError} If the command cannot be started, exits with
+ * a code not listed in `okExitCodes`, or times out.
  */
 export function executeCommand(
   command: string,
   args: string[],
-  options: { timeoutMs?: number; windowsHide?: boolean } = {}
+  options: IExecuteOptions = {}
 ): Promise<ICommandResult> {
-  const { timeoutMs = 30000, windowsHide = false } = options;
+  const { timeoutMs = 30000, okExitCodes = [0] } = options;
+  const label = [command, ...args].join(' ');
 
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: false,
     });
 
     let stdout = '';
     let stderr = '';
-    let isResolved = false;
-    let killTimeout: NodeJS.Timeout | null = null;
+    let settled = false;
 
-    // Set up timeout
-    const timeout = setTimeout(() => {
-      if (!isResolved) {
-        isResolved = true;
-        child.kill('SIGTERM');
-        killTimeout = setTimeout(() => child.kill('SIGKILL'), 5000);
-        reject(
-          new CommandExecutionError(
-            `${command} ${args.join(' ')}`,
-            1,
-            `Command timed out after ${timeoutMs}ms`
-          )
-        );
+    const finish = (error: CommandExecutionError | null, exitCode = 0): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        reject(error);
+      } else {
+        resolve({ stdout, stderr, exitCode });
       }
+    };
+
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      finish(new CommandExecutionError(label, 1, `Command timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
     child.stdout?.on('data', (data: Buffer) => {
@@ -60,34 +69,23 @@ export function executeCommand(
       stderr += data.toString();
     });
 
-    child.on('close', (code: number | null) => {
-      if (killTimeout) {
-        clearTimeout(killTimeout);
-        killTimeout = null;
-      }
-
-      if (!isResolved) {
-        isResolved = true;
-        clearTimeout(timeout);
-        if (code === 0) {
-          resolve({ stdout, stderr, exitCode: code });
-        } else {
-          reject(new CommandExecutionError(`${command} ${args.join(' ')}`, code || 1, stderr));
-        }
-      }
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      const exitCode = error.code === 'ENOENT' ? COMMAND_NOT_FOUND_EXIT_CODE : 1;
+      finish(new CommandExecutionError(label, exitCode, error.message));
     });
 
-    child.on('error', (error: Error) => {
-      if (killTimeout) {
-        clearTimeout(killTimeout);
-        killTimeout = null;
-      }
-
-      if (!isResolved) {
-        isResolved = true;
-        clearTimeout(timeout);
-        reject(new CommandExecutionError(`${command} ${args.join(' ')}`, 1, error.message));
+    child.on('close', (code: number | null) => {
+      const exitCode = code ?? 1;
+      if (okExitCodes.includes(exitCode)) {
+        finish(null, exitCode);
+      } else {
+        finish(new CommandExecutionError(label, exitCode, stderr));
       }
     });
   });
+}
+
+/** True when `error` says the executable is not installed / not on PATH. */
+export function isCommandNotFound(error: unknown): boolean {
+  return error instanceof CommandExecutionError && error.exitCode === COMMAND_NOT_FOUND_EXIT_CODE;
 }

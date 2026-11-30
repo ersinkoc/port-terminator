@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 
 import { PortTerminator, getProcessesOnPort } from '../index';
-import { CommandParser } from '../utils/command-parser';
+import { CommandParser, UsageError } from '../utils/command-parser';
 import { Logger } from '../utils/logger';
 import type { ICliOptions, IProcessInfo } from '../types';
-import { parsePortRange } from '../utils/validators';
 import { PortTerminatorError } from '../errors';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const packageJson = require('../../package.json');
+import { VERSION } from '../version';
 
 interface ICliResult {
   success: boolean;
@@ -66,7 +63,9 @@ class CLI {
       process.exit(result.success ? 0 : 1);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error occurred';
-      this.logger.error(message);
+      this.logger.error(
+        error instanceof UsageError ? `${message}. Use --help for usage information.` : message
+      );
 
       // Ensure error output is flushed before exit (BUG-2025-005 fix)
       await new Promise<void>((resolve) => setImmediate(resolve));
@@ -92,18 +91,8 @@ class CLI {
   }
 
   private resolvePorts(options: ICliOptions): number[] {
-    const ports: number[] = [];
-
-    if (options.ports) {
-      ports.push(...options.ports);
-    }
-
-    if (options.range) {
-      const rangePorts = parsePortRange(options.range);
-      ports.push(...rangePorts);
-    }
-
-    return [...new Set(ports)].sort((a, b) => a - b);
+    // The parser has already expanded --range into options.ports.
+    return [...new Set(options.ports ?? [])].sort((a, b) => a - b);
   }
 
   private async executeDryRun(ports: number[], options: ICliOptions): Promise<ICliResult> {
@@ -113,16 +102,11 @@ class CLI {
     }> = [];
 
     for (const port of ports) {
-      try {
-        const processes = await getProcessesOnPort(port, {
-          method: options.method,
-          silent: true,
-        });
-
-        results.push({ port, processes });
-      } catch (error) {
-        results.push({ port, processes: [] });
-      }
+      const processes = await getProcessesOnPort(port, {
+        method: options.method,
+        silent: true,
+      });
+      results.push({ port, processes });
     }
 
     const totalProcesses = results.reduce((sum, result) => sum + result.processes.length, 0);
@@ -163,7 +147,8 @@ class CLI {
       method: options.method,
       timeout: options.timeout,
       force: options.force,
-      silent: options.silent,
+      // JSON output must stay machine-readable: no log lines on stdout.
+      silent: options.silent || options.json,
       gracefulTimeout: options.gracefulTimeout,
     });
 
@@ -225,7 +210,7 @@ class CLI {
 
   private showHelp(): void {
     const help = `
-@oxog/port-terminator v${packageJson.version}
+@oxog/port-terminator v${VERSION}
 
 Cross-platform utility to terminate processes running on specified ports
 
@@ -236,9 +221,9 @@ USAGE:
 
 OPTIONS:
   -r, --range <start-end>     Kill processes in port range (e.g., 3000-3005)
-  -f, --force                 Force kill without graceful timeout
-  -t, --timeout <ms>          Overall operation timeout (default: 30000)
-  -g, --graceful-timeout <ms> Graceful shutdown timeout (default: 5000)
+  -f, --force                 Send SIGKILL immediately (Windows: taskkill /F)
+  -t, --timeout <ms>          Overall time limit (default: 30000, 0 = none)
+  -g, --graceful-timeout <ms> Wait after SIGTERM before SIGKILL (default: 5000)
   -m, --method <protocol>     Protocol to target: tcp, udp, or both (default: both)
   -n, --dry-run               Show what would be killed without actually killing
   -j, --json                  Output results in JSON format
@@ -256,9 +241,13 @@ EXAMPLES:
   port-terminator 3000 --json            # Output in JSON format
   pt 3000                                 # Short alias
 
+Only processes LISTENING on a port (TCP) or bound to it (UDP) are
+terminated; clients connected to the port, this process and its parent are
+never killed.
+
 EXIT CODES:
-  0    Success
-  1    Error or failure
+  0    Success (also when nothing was listening on the ports)
+  1    Error, invalid usage, or a process could not be terminated
 
 For more information, visit: https://github.com/ersinkoc/port-terminator
 `.trim();
@@ -267,7 +256,7 @@ For more information, visit: https://github.com/ersinkoc/port-terminator
   }
 
   private showVersion(): void {
-    console.log(`@oxog/port-terminator v${packageJson.version}`);
+    console.log(`@oxog/port-terminator v${VERSION}`);
   }
 }
 
@@ -276,7 +265,10 @@ if (require.main === module) {
   // Handle unhandled promise rejections
   process.on('unhandledRejection', (reason: unknown) => {
     const logger = new Logger();
-    logger.error('Unhandled promise rejection:', reason instanceof Error ? reason.message : String(reason));
+    logger.error(
+      'Unhandled promise rejection:',
+      reason instanceof Error ? reason.message : String(reason)
+    );
     process.exit(1);
   });
 

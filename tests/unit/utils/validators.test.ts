@@ -33,23 +33,17 @@ describe('validators', () => {
     });
 
     it('should include port in error message', () => {
-      try {
-        validatePort(0);
-      } catch (error) {
-        expect(error).toBeInstanceOf(InvalidPortError);
-        expect((error as InvalidPortError).port).toBe(0);
-        expect((error as InvalidPortError).message).toContain('0');
-      }
+      expect(() => validatePort(0)).toThrow(InvalidPortError);
+      expect(() => validatePort(0)).toThrow(
+        expect.objectContaining({ port: 0, message: expect.stringContaining('0') })
+      );
     });
 
     it('should include the original port string in the error for out-of-range strings', () => {
-      try {
-        validatePort('65536');
-      } catch (error) {
-        expect(error).toBeInstanceOf(InvalidPortError);
-        expect((error as InvalidPortError).port).toBe('65536');
-        expect((error as InvalidPortError).message).toContain('65536');
-      }
+      expect(() => validatePort('65536')).toThrow(InvalidPortError);
+      expect(() => validatePort('65536')).toThrow(
+        expect.objectContaining({ port: '65536', message: expect.stringContaining('65536') })
+      );
     });
   });
 

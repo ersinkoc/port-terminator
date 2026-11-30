@@ -118,7 +118,7 @@ npm run format
 
 ### Testing
 
-We maintain 100% test coverage. When adding new features:
+Coverage thresholds are enforced by `npm run test:coverage` (see `jest.config.js`). When adding new features:
 
 1. **Write tests first** (TDD approach recommended)
 2. **Test all code paths** including error conditions
@@ -133,7 +133,13 @@ npm test
 npm run test:watch
 
 # Generate coverage report
-npm run test:ci
+npm run test:coverage
+
+# Everything CI runs (lint, typecheck, tests with coverage)
+npm run check
+
+# Verify the packed tarball (ESM, CJS, types, installed bins)
+npm run build && npm run test:package
 ```
 
 ### Commit Guidelines
@@ -192,28 +198,11 @@ Each platform implementation should:
 - Provide appropriate error handling
 - Include fallback mechanisms where possible
 
-### Windows Development
-
-```typescript
-// Use spawn instead of exec for security
-const child = spawn('netstat', ['-ano'], {
-  stdio: ['pipe', 'pipe', 'pipe'],
-  windowsHide: true,
-});
-```
-
-### macOS/Linux Development
-
-```typescript
-// Prefer lsof, fallback to netstat
-try {
-  const lsofResult = await executeCommand('lsof', ['-i', `:${port}`]);
-  // Process lsof output...
-} catch (error) {
-  const netstatResult = await executeCommand('netstat', ['-an']);
-  // Process netstat output...
-}
-```
+- Run tools only through `executeCommand(command, args)` (spawn with an argument vector, no
+  shell) and only pass validated integers as arguments
+- Put output parsing in `src/platforms/parsers.ts` as pure functions and test them with captured
+  output (IPv4/IPv6, several PIDs, no listeners, connected clients)
+- Platform classes accept an injectable command runner, so they can be unit-tested on any OS
 
 ## Project Structure
 

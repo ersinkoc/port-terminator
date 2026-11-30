@@ -61,7 +61,7 @@ export class InvalidPortError extends PortTerminatorError {
       portValue = port;
     } else {
       const parsed = parseInt(port, 10);
-      portValue = (!isNaN(parsed) && isFinite(parsed)) ? port : undefined;
+      portValue = !isNaN(parsed) && isFinite(parsed) ? port : undefined;
     }
 
     super(
@@ -91,9 +91,9 @@ export class CommandExecutionError extends PortTerminatorError {
 }
 
 export class ProcessKillError extends PortTerminatorError {
-  constructor(pid: number, signal?: string) {
+  constructor(pid: number, signal?: string, reason?: string) {
     super(
-      `Failed to kill process ${pid}${signal ? ` with signal ${signal}` : ''}`,
+      `Failed to kill process ${pid}${signal ? ` with signal ${signal}` : ''}${reason ? `: ${reason}` : ''}`,
       ErrorCode.PROCESS_KILL_FAILED,
       undefined,
       pid

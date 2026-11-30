@@ -5,6 +5,73 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-30
+
+First release since 1.0.0. It also contains the fixes from the unreleased audit rounds on
+`main` (2025-10 to 2026-11) that were never published.
+
+### Fixed
+- **Wrong processes were killed.** Lookups used `lsof -i tcp:<port>` without a state filter and a
+  substring match, so every process with a *connection* to the port was terminated too: browsers,
+  HTTP/database clients, the calling process itself (`killPort()` could kill its own caller), and
+  on ports like 443 any client of a remote service on that port. Only sockets that are LISTENING
+  (TCP) or bound (UDP) on the local port are now matched.
+- **Protected processes.** PID 0/1, Windows' System process (PID 4), the current process and its
+  parent are never terminated; such PIDs are reported as failures.
+- **`gracefulTimeout` was ignored.** 1.0.0 never escalated to SIGKILL and reported success while a
+  SIGTERM-ignoring process kept running; later unreleased code waited a hard-coded 5 s before
+  `gracefulTimeout` even started. SIGTERM → `gracefulTimeout` → SIGKILL now follows the option, and
+  a process that survives SIGKILL is reported as a failure instead of success.
+- **Ports reported as free when they were not.** If `lsof` was missing (common in containers and
+  minimal Linux installs) every port was reported available and `killPort()` returned `true`.
+  Linux now uses `ss`, then `lsof`, then `netstat`, and throws if none is installed. Ports held by
+  another user's process (invisible without root) are reported as busy, and `terminate` reports
+  them as failed instead of succeeding.
+- **ESM import was broken.** `import '@oxog/port-terminator'` failed with `ERR_MODULE_NOT_FOUND`
+  because `dist/index.mjs` imported files that were not shipped.
+- **Lenient port parsing.** `validatePort('80abc')` returned 80, `'1e3'` returned 1 and
+  `'3000; touch /tmp/x'` returned 3000; `pt 1e3` therefore targeted port 1. Strings must now be
+  plain decimal digits.
+- **Unvalidated low-level API.** `ProcessFinder`, `ProcessKiller` and `PortScanner` accepted
+  invalid ports (`-1`, `NaN`, `70000`, strings) and reported them as available; they now throw
+  `InvalidPortError` before running any command.
+- **CLI silently ignored bad input.** Unknown options (`--forse`), invalid ports (`70000`, `abc`),
+  missing or non-numeric option values (`-t abc`, `-g -1`) were dropped and the command still ran.
+  They are now errors (exit code 1).
+- **The `timeout` option / `--timeout` flag was ignored** by terminate calls. It now bounds each
+  `terminate*` call (0 disables the limit).
+- UDP listeners were never found by the Linux `netstat` and Windows `netstat -ano` parsers (UDP
+  rows have no state column); Windows TCP listeners were not recognised on localized Windows
+  versions; Windows `isProcessRunning` matched PID substrings (PID 12 matched 1234).
+- Windows command lines are read via PowerShell when WMIC is unavailable (Windows 11 24H2+).
+- Failure reasons are reported per port (e.g. `PID 1234 (nginx): Permission denied ...`) instead
+  of `Unknown error`; dry runs fail loudly when the lookup fails instead of showing 0 processes.
+- `--json` output no longer gets log lines mixed into stdout.
+- Log output contains ANSI colors only on terminals (respects `NO_COLOR` / `FORCE_COLOR`).
+- `PortScanner.scanPorts()` / `scanPortRange()` limit concurrent lookups to 8 instead of spawning
+  one process per port at once.
+
+### Added
+- `ProcessFinder.lookupPort()` and `IPortLookup` (`hiddenListeners` count), `ProcessKiller.terminateProcesses()`
+  and `IKillOutcome`, `VERSION` export.
+- `ProcessFinder` / `ProcessKiller` accept an optional `IPlatformImplementation`, and `PortScanner`
+  an optional `ProcessFinder` (for custom lookups and testing).
+- Linux support for `ss` (iproute2) and BusyBox `netstat`.
+
+### Changed
+- `PortTerminator` validates `timeout` / `gracefulTimeout` (non-negative finite numbers) and
+  `method` in the constructor and throws on invalid values.
+- Ports are terminated concurrently in `terminateWithDetails()`; processes on one port are
+  terminated concurrently.
+- Unix signals are sent with `process.kill` instead of spawning `kill`.
+- `IPlatformImplementation.killProcess()` now only sends the signal; waiting and escalation are
+  done by `ProcessKiller`.
+- Packaging: built with tsup; `exports` has per-condition types (`index.d.ts` for `require`,
+  `index.d.mts` for `import`) and `./package.json`. The internal `dist/*/` files are no longer
+  shipped (they were not reachable through `exports`).
+- Removed the internal, unused `getShell()` / `getShellFlag()` helpers (never exported from the
+  package entry).
+
 ## [1.0.0] - 2025-07-28
 
 ### Added
