@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { ProcessKiller, protectedProcessReason } from '../../../src/core/process-killer';
 import { PermissionError, ProcessKillError } from '../../../src/errors';
 import { FakePlatform } from '../../helpers/fake-platform';
@@ -39,7 +40,7 @@ describe('ProcessKiller', () => {
       const elapsed = Date.now() - started;
 
       expect(platform.signals.map((s) => s.signal)).toEqual(['SIGTERM', 'SIGKILL']);
-      const gap = platform.signals[1].at - platform.signals[0].at;
+      const gap = platform.signals[1]!.at - platform.signals[0]!.at;
       expect(gap).toBeGreaterThanOrEqual(190);
       expect(elapsed).toBeLessThan(1500);
     });

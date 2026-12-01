@@ -54,8 +54,8 @@ export function parsePortRange(range: string, maxRangeSize = 1000): number[] {
     throw new Error(`Invalid port range: ${range}. Expected format: start-end`);
   }
 
-  const start = validatePort(rangeParts[0]);
-  const end = validatePort(rangeParts[1]);
+  const start = validatePort(rangeParts[0]!);
+  const end = validatePort(rangeParts[1]!);
 
   if (start > end) {
     throw new Error(

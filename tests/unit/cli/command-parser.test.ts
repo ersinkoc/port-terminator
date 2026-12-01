@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { CommandParser, UsageError } from '../../../src/utils/command-parser';
 
 const parse = (...args: string[]) => CommandParser.parseArgs(args);

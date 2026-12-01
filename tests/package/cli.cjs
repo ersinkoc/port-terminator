@@ -65,7 +65,9 @@ function run(name, args) {
     assert.deepEqual(report.data.results[0].processes.map((p) => p.pid), [server.pid]);
     await exited;
 
-    const again = run('pt', [String(port)]);
+    // The port is free now. --dry-run: another process may grab a freed ephemeral
+    // port at any time, and this test must never terminate a process it did not start.
+    const again = run('pt', [String(port), '--dry-run', '--json']);
     assert.equal(again.status, 0, again.stderr);
   } finally {
     if (server.exitCode === null && server.signalCode === null) server.kill('SIGKILL');

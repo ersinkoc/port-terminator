@@ -1,8 +1,9 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { getPlatform, isWindows, isMacOS, isLinux, isUnix } from '../../../src/utils/platform';
 import { PlatformError } from '../../../src/errors';
 
 // Mock process.platform
-const mockPlatform = jest.fn();
+const mockPlatform = vi.fn();
 Object.defineProperty(process, 'platform', {
   get: mockPlatform,
 });
@@ -19,7 +20,7 @@ Object.defineProperty(process, 'env', {
 
 describe('Platform Utils', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockEnv.COMSPEC = undefined;
     mockEnv.SHELL = undefined;
   });

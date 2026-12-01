@@ -308,7 +308,7 @@ export async function getProcessOnPort(
 ): Promise<IProcessInfo | null> {
   const terminator = new PortTerminator(options);
   const processes = await terminator.getProcesses(port);
-  return processes.length > 0 ? processes[0] : null;
+  return processes.length > 0 ? processes[0]! : null;
 }
 
 /**

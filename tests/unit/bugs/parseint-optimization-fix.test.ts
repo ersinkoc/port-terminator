@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 /**
  * Test suite for BUG-2025-008: Inefficient Double parseInt Call
  *

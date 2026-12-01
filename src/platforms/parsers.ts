@@ -112,7 +112,7 @@ export function parseSsOutput(
     if (cols.length < 4 || cols[0] === 'State' || cols[0] === 'Netid') continue;
 
     // With several socket types ss prints a leading Netid column (tcp/udp/...).
-    const offset = /^(tcp|udp|raw|u_\w+|p_\w+|nl|mptcp|sctp)$/i.test(cols[0]) ? 1 : 0;
+    const offset = /^(tcp|udp|raw|u_\w+|p_\w+|nl|mptcp|sctp)$/i.test(cols[0]!) ? 1 : 0;
     const localAddress = cols[3 + offset];
     if (!localAddress || extractPort(localAddress) !== port) continue;
 
@@ -142,8 +142,8 @@ export function parseLinuxNetstatOutput(
 
   for (const line of stdout.split(/\r?\n/)) {
     const cols = columns(line);
-    if (cols.length < 5 || !cols[0].toLowerCase().startsWith(protocol)) continue;
-    if (extractPort(cols[3]) !== port) continue;
+    if (cols.length < 5 || !cols[0]!.toLowerCase().startsWith(protocol)) continue;
+    if (extractPort(cols[3]!) !== port) continue;
 
     const ownerIndex = cols.findIndex((col, index) => index >= 5 && /^(\d+|-)\//.test(col));
     const owner = ownerIndex === -1 ? undefined : cols.slice(ownerIndex).join(' ');
@@ -172,9 +172,9 @@ export function parseBsdNetstatOutput(
 
   for (const line of stdout.split(/\r?\n/)) {
     const cols = columns(line);
-    if (cols.length < 5 || !cols[0].toLowerCase().startsWith(protocol)) continue;
+    if (cols.length < 5 || !cols[0]!.toLowerCase().startsWith(protocol)) continue;
     if (protocol === 'tcp' && cols[5] !== 'LISTEN') continue;
-    if (extractPort(cols[3], '.') !== port) continue;
+    if (extractPort(cols[3]!, '.') !== port) continue;
     listeners.push({ protocol });
   }
 
@@ -203,16 +203,16 @@ export function parseWindowsNetstatOutput(
     const cols = columns(line);
     if (cols.length < 4) continue;
 
-    const proto = cols[0].toLowerCase();
+    const proto = cols[0]!.toLowerCase();
     if (proto !== 'tcp' && proto !== 'udp') continue;
     if (!wanted.includes(proto)) continue;
-    if (extractPort(cols[1]) !== port) continue;
+    if (extractPort(cols[1]!) !== port) continue;
 
     if (proto === 'tcp') {
-      if (cols.length < 5 || extractPortOrZero(cols[2]) !== 0) continue;
+      if (cols.length < 5 || extractPortOrZero(cols[2]!) !== 0) continue;
     }
 
-    const pidText = cols[cols.length - 1];
+    const pidText = cols[cols.length - 1]!;
     if (!/^\d+$/.test(pidText)) continue;
     listeners.push({ pid: Number(pidText), protocol: proto });
   }

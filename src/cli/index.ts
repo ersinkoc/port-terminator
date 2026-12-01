@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 import { PortTerminator, getProcessesOnPort } from '../index';
 import { CommandParser, UsageError } from '../utils/command-parser';
 import { Logger } from '../utils/logger';
@@ -258,33 +256,6 @@ For more information, visit: https://github.com/ersinkoc/port-terminator
   private showVersion(): void {
     console.log(`@oxog/port-terminator v${VERSION}`);
   }
-}
-
-// Run CLI if this file is executed directly
-if (require.main === module) {
-  // Handle unhandled promise rejections
-  process.on('unhandledRejection', (reason: unknown) => {
-    const logger = new Logger();
-    logger.error(
-      'Unhandled promise rejection:',
-      reason instanceof Error ? reason.message : String(reason)
-    );
-    process.exit(1);
-  });
-
-  // Handle uncaught exceptions
-  process.on('uncaughtException', (error: Error) => {
-    const logger = new Logger();
-    logger.error('Uncaught exception:', error.message);
-    process.exit(1);
-  });
-
-  const cli = new CLI();
-  cli.run().catch((error) => {
-    const logger = new Logger();
-    logger.error('CLI error:', error instanceof Error ? error.message : 'Unknown error');
-    process.exit(1);
-  });
 }
 
 export { CLI };

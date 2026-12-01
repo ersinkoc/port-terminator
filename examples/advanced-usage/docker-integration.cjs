@@ -363,7 +363,7 @@ async function runDockerIntegrationExample() {
     
     if (error.name === 'PermissionError') {
       console.error('\n💡 Docker processes may require elevated privileges:');
-      console.error('   - Linux/Mac: sudo node docker-integration.js');
+      console.error('   - Linux/Mac: sudo node docker-integration.cjs');
       console.error('   - Windows: Run as Administrator');
     }
   }

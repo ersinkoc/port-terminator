@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { WindowsPlatform } from '../../../src/platforms/windows';
 import { CommandExecutionError, PermissionError, ProcessKillError } from '../../../src/errors';
 import type { CommandRunner } from '../../../src/utils/execute-command';
@@ -64,8 +65,8 @@ describe('WindowsPlatform', () => {
       'powershell.exe': () => 'node.exe server.js\r\n',
     });
     const [info] = await new WindowsPlatform({ run }).findProcessesByPort(3000, 'tcp');
-    expect(info.command).toBe('node.exe server.js');
-    expect(info.user).toBeUndefined();
+    expect(info!.command).toBe('node.exe server.js');
+    expect(info!.user).toBeUndefined();
     const ps = calls.find((c) => c.command === 'powershell.exe');
     expect(ps?.args).toEqual([
       '-NoProfile',

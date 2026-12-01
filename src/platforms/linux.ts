@@ -46,7 +46,7 @@ export class LinuxPlatform extends UnixPlatform {
     ];
   }
 
-  protected async isZombie(pid: number): Promise<boolean> {
+  protected override async isZombie(pid: number): Promise<boolean> {
     try {
       const stat = await this.readProcStat(pid);
       // Format: "pid (comm) S ..."; comm may contain spaces and parentheses.

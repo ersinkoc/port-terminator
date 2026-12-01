@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Common Development Commands
 
 ### Build Commands
-- `npm run build` - Build with tsup (dist/index.js CJS, dist/index.mjs ESM, .d.ts/.d.mts, dist/cli/index.js bin)
+- `npm run build` - Build with tsup (dist/index.js ESM, dist/index.cjs CJS, .d.ts/.d.cts, dist/cli/index.js ESM bin)
 - `npm run typecheck` - Type check src and tests without emitting
 - `npm run test:package` - Pack, install and smoke-test the tarball (after `npm run build`)
 
@@ -13,8 +13,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm test` - Run all tests once
 - `npm run test:coverage` - Run tests with enforced coverage thresholds
 - `npm run check` - lint + typecheck + test:coverage
-- Run a single test file: `npx jest tests/unit/core/process-killer.test.ts`
-- Run tests matching pattern: `npx jest --testNamePattern="should find processes"`
+- Run a single test file: `npx vitest run tests/unit/core/process-killer.test.ts`
+- Run tests matching pattern: `npx vitest run -t "should find processes"`
 
 ### Code Quality Commands
 - `npm run lint` - Run ESLint on src and tests (no warnings allowed)
@@ -59,4 +59,4 @@ The codebase follows a modular, platform-agnostic architecture with platform-spe
 - Unit tests use injected fakes (`tests/helpers/fake-platform.ts`, fake command runners) rather than mocking `child_process`
 - `tests/e2e/` starts real listeners on ephemeral ports and terminates them (only processes the tests spawned)
 - `tests/package/` smoke tests run against the installed tarball (ESM, CJS, bins)
-- Coverage thresholds are enforced in `jest.config.js`
+- Coverage thresholds are enforced in `vitest.config.ts`

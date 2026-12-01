@@ -1,5 +1,5 @@
 // Performance benchmarks for @oxog/port-terminator
-const { PortTerminator, killPort, killPorts, getProcessesOnPort, isPortAvailable } = require('../dist/index.js');
+const { PortTerminator, killPort, killPorts, getProcessesOnPort, isPortAvailable } = require('../dist/index.cjs');
 const { performance } = require('perf_hooks');
 
 class PerformanceBenchmark {

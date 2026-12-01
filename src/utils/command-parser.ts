@@ -122,7 +122,7 @@ export class CommandParser {
     };
 
     for (let i = 0; i < this.args.length; i++) {
-      const arg = this.args[i];
+      const arg = this.args[i]!;
 
       if (onlyPositionals || !arg.startsWith('-') || arg === '-') {
         try {
@@ -153,7 +153,7 @@ export class CommandParser {
       // Short flags, possibly grouped (-fj); a value flag must come last (-fg 1000).
       const letters = arg.slice(1);
       for (let j = 0; j < letters.length; j++) {
-        const name = SHORT_FLAGS[letters[j]];
+        const name = SHORT_FLAGS[letters[j]!];
         if (!name) {
           throw new UsageError(`Unknown option: -${letters[j]}`);
         }

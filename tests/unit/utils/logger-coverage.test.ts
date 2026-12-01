@@ -1,14 +1,15 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Logger } from '../../../src/utils/logger';
 
 // Mock console methods
-const mockConsoleLog = jest.fn();
-const mockConsoleError = jest.fn();
+const mockConsoleLog = vi.fn();
+const mockConsoleError = vi.fn();
 const originalConsoleLog = console.log;
 const originalConsoleError = console.error;
 
 describe('Logger - Additional Coverage Tests', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     console.log = mockConsoleLog;
     console.error = mockConsoleError;
   });
@@ -26,7 +27,7 @@ describe('Logger - Additional Coverage Tests', () => {
       logger.info('Unknown placeholder: %x %y %z', 'value1', 'value2', 'value3');
 
       expect(mockConsoleLog).toHaveBeenCalled();
-      const output = mockConsoleLog.mock.calls[0][0];
+      const output = mockConsoleLog.mock.calls[0]![0];
 
       // Unknown placeholders should be kept as-is
       expect(output).toContain('%x');
@@ -42,7 +43,7 @@ describe('Logger - Additional Coverage Tests', () => {
       });
 
       expect(mockConsoleLog).toHaveBeenCalled();
-      const output = mockConsoleLog.mock.calls[0][0];
+      const output = mockConsoleLog.mock.calls[0]![0];
 
       expect(output).toContain('String: test');
       expect(output).toContain('Number: 42');
@@ -56,7 +57,7 @@ describe('Logger - Additional Coverage Tests', () => {
       logger.debug('Custom formats: %x %y %z');
 
       expect(mockConsoleLog).toHaveBeenCalled();
-      const output = mockConsoleLog.mock.calls[0][0];
+      const output = mockConsoleLog.mock.calls[0]![0];
 
       expect(output).toContain('Custom formats: %x %y %z');
     });
@@ -67,7 +68,7 @@ describe('Logger - Additional Coverage Tests', () => {
       logger.warn('Multiple unknowns: %x %x %y %y %z %z', 'a', 'b', 'c');
 
       expect(mockConsoleLog).toHaveBeenCalled();
-      const output = mockConsoleLog.mock.calls[0][0];
+      const output = mockConsoleLog.mock.calls[0]![0];
 
       // All unknown placeholders should remain unchanged
       expect(output).toContain('Multiple unknowns: %x %x %y %y %z %z');
@@ -79,7 +80,7 @@ describe('Logger - Additional Coverage Tests', () => {
       logger.error('Percent signs: %% %a %b %c %', 'test');
 
       expect(mockConsoleError).toHaveBeenCalled();
-      const output = mockConsoleError.mock.calls[0][0];
+      const output = mockConsoleError.mock.calls[0]![0];
 
       // %% is replaced with % by the format function
       expect(output).toContain('Percent signs: %');
@@ -94,7 +95,7 @@ describe('Logger - Additional Coverage Tests', () => {
       logger.info('No placeholders here', 'extra', 'args', 'ignored');
 
       expect(mockConsoleLog).toHaveBeenCalled();
-      const output = mockConsoleLog.mock.calls[0][0];
+      const output = mockConsoleLog.mock.calls[0]![0];
 
       expect(output).toContain('No placeholders here');
     });
@@ -112,7 +113,7 @@ describe('Logger - Additional Coverage Tests', () => {
       logger.debug('Unknown %x with object %o and unknown %y', complexObj, 'unused');
 
       expect(mockConsoleLog).toHaveBeenCalled();
-      const output = mockConsoleLog.mock.calls[0][0];
+      const output = mockConsoleLog.mock.calls[0]![0];
 
       expect(output).toContain('%x'); // Unknown preserved
       expect(output).toContain('"level3":"deep value"'); // Object formatted

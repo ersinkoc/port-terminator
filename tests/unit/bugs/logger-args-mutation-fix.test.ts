@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 /**
  * Test suite for BUG-2025-006: Logger Mutates Arguments Array
  *
@@ -22,12 +23,12 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
   beforeEach(() => {
     logger = new Logger('debug', false);
     // Suppress actual console output in tests
-    jest.spyOn(console, 'log').mockImplementation();
-    jest.spyOn(console, 'error').mockImplementation();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   describe('Arguments array immutability', () => {
@@ -115,48 +116,48 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
 
   describe('Formatting still works correctly after fix', () => {
     it('should format %s placeholders correctly', () => {
-      const logSpy = jest.spyOn(console, 'log');
+      const logSpy = vi.spyOn(console, 'log');
 
       logger.info('Hello %s', 'world');
 
       expect(logSpy).toHaveBeenCalled();
-      const output = logSpy.mock.calls[0][0];
+      const output = logSpy.mock.calls[0]![0];
       expect(output).toContain('Hello world');
     });
 
     it('should format %d placeholders correctly', () => {
-      const logSpy = jest.spyOn(console, 'log');
+      const logSpy = vi.spyOn(console, 'log');
 
       logger.info('Number: %d', 42);
 
       expect(logSpy).toHaveBeenCalled();
-      const output = logSpy.mock.calls[0][0];
+      const output = logSpy.mock.calls[0]![0];
       expect(output).toContain('Number: 42');
     });
 
     it('should format %j placeholders correctly', () => {
-      const logSpy = jest.spyOn(console, 'log');
+      const logSpy = vi.spyOn(console, 'log');
 
       logger.info('Object: %j', { foo: 'bar' });
 
       expect(logSpy).toHaveBeenCalled();
-      const output = logSpy.mock.calls[0][0];
+      const output = logSpy.mock.calls[0]![0];
       expect(output).toContain('"foo"');
       expect(output).toContain('"bar"');
     });
 
     it('should handle %% escape correctly', () => {
-      const logSpy = jest.spyOn(console, 'log');
+      const logSpy = vi.spyOn(console, 'log');
 
       logger.info('Percentage: 50%%');
 
       expect(logSpy).toHaveBeenCalled();
-      const output = logSpy.mock.calls[0][0];
+      const output = logSpy.mock.calls[0]![0];
       expect(output).toContain('50%');
     });
 
     it('should handle circular references correctly', () => {
-      const logSpy = jest.spyOn(console, 'log');
+      const logSpy = vi.spyOn(console, 'log');
 
       const circular: any = { name: 'test' };
       circular.self = circular;
@@ -164,7 +165,7 @@ describe('BUG-2025-006: Logger Args Mutation Fix', () => {
       logger.info('Circular: %j', circular);
 
       expect(logSpy).toHaveBeenCalled();
-      const output = logSpy.mock.calls[0][0];
+      const output = logSpy.mock.calls[0]![0];
       expect(output).toContain('[Circular]');
     });
   });

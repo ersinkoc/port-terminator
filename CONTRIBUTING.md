@@ -57,7 +57,7 @@ Enhancement suggestions are tracked as GitHub issues. When creating an enhanceme
 
 ### Prerequisites
 
-- Node.js 14+ (we recommend using the latest LTS version)
+- Node.js 20+ for development (the package itself supports Node.js 18+)
 - npm or yarn
 - Git
 
@@ -118,7 +118,7 @@ npm run format
 
 ### Testing
 
-Coverage thresholds are enforced by `npm run test:coverage` (see `jest.config.js`). When adding new features:
+Coverage thresholds are enforced by `npm run test:coverage` (see `vitest.config.ts`). When adding new features:
 
 1. **Write tests first** (TDD approach recommended)
 2. **Test all code paths** including error conditions

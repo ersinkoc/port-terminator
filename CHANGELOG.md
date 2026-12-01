@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The package is now `"type": "module"`. The ESM build moved from `dist/index.mjs` to
+  `dist/index.js` (types `dist/index.d.ts`) and the CommonJS build from `dist/index.js`
+  to `dist/index.cjs` (types `dist/index.d.cts`); `main`, `module` and `types` point to
+  the new files. `import` and `require` of `@oxog/port-terminator` resolve through
+  `exports` as before and expose the same exports. Tools that ignore `exports` and
+  load `dist/index.js` directly now get the ESM build.
+- The `port-terminator` / `pt` executables keep their path (`dist/cli/index.js`) and
+  are now an ESM file.
+- Node.js 18 or newer is required (`engines` was `>=14.0.0`; Node 14 and 16 are
+  end-of-life and were not tested).
+- `"sideEffects": false` is declared. Class names are kept in the bundles
+  (`keepNames`); `PortTerminatorError.name` etc. are unchanged.
+
+### Internal
+- Tests run on vitest 4 instead of jest (every test kept, coverage thresholds
+  unchanged). A test-wide guard makes `process.kill` refuse real signals to any PID the
+  tests did not spawn, and the CLI smoke test checks a freed port with `--dry-run`,
+  so no test can terminate a process it did not start.
+- Lint is ESLint 10 with typescript-eslint recommended-type-checked; sources are
+  type-checked with `noUncheckedIndexedAccess` (type-only changes). Tooling follows
+  the shared @oxog standard (managed CI, Trusted Publishing release workflow,
+  packed-archive checks with publint and Are The Types Wrong).
+- The CommonJS examples and the benchmark were renamed to `.cjs`.
+- Tooling: adopted oxog-standard.
+
 ## [1.1.0] - 2026-11-30
 
 First release since 1.0.0. It also contains the fixes from the unreleased audit rounds on

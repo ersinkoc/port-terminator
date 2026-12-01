@@ -1,8 +1,9 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Logger, defaultLogger } from '../../../src/utils/logger';
 
 // Mock console methods
-const mockConsoleLog = jest.fn();
-const mockConsoleError = jest.fn();
+const mockConsoleLog = vi.fn();
+const mockConsoleError = vi.fn();
 
 const originalConsoleLog = console.log;
 const originalConsoleError = console.error;
@@ -16,7 +17,7 @@ function restoreEnv(name: 'FORCE_COLOR' | 'NO_COLOR'): void {
 
 describe('Logger', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     console.log = mockConsoleLog;
     console.error = mockConsoleError;
     // Most tests below assert the colored format.
@@ -35,13 +36,13 @@ describe('Logger', () => {
     it('omits ANSI codes when NO_COLOR is set', () => {
       process.env.NO_COLOR = '1';
       new Logger().error('plain');
-      expect(mockConsoleError.mock.calls[0][0]).not.toContain('\x1b[');
+      expect(mockConsoleError.mock.calls[0]![0]).not.toContain('\x1b[');
     });
 
     it('omits ANSI codes when FORCE_COLOR=0', () => {
       process.env.FORCE_COLOR = '0';
       new Logger().info('plain');
-      expect(mockConsoleLog.mock.calls[0][0]).not.toContain('\x1b[');
+      expect(mockConsoleLog.mock.calls[0]![0]).not.toContain('\x1b[');
     });
 
     it('follows the TTY state of the stream when FORCE_COLOR is unset', () => {
@@ -55,8 +56,8 @@ describe('Logger', () => {
       } finally {
         Object.defineProperty(process.stdout, 'isTTY', { value: original, configurable: true });
       }
-      expect(mockConsoleLog.mock.calls[0][0]).not.toContain('\x1b[');
-      expect(mockConsoleLog.mock.calls[1][0]).toContain('\x1b[34m');
+      expect(mockConsoleLog.mock.calls[0]![0]).not.toContain('\x1b[');
+      expect(mockConsoleLog.mock.calls[1]![0]).toContain('\x1b[34m');
     });
   });
 
@@ -164,7 +165,7 @@ describe('Logger', () => {
         logger.error('error message');
 
         expect(mockConsoleError).toHaveBeenCalledTimes(1);
-        const call = mockConsoleError.mock.calls[0][0];
+        const call = mockConsoleError.mock.calls[0]![0];
         expect(call).toContain('ERROR');
         expect(call).toContain('error message');
         expect(call).toContain('\x1b[31m'); // red color
@@ -174,7 +175,7 @@ describe('Logger', () => {
         logger.error('error %s %d', 'test', 123);
 
         expect(mockConsoleError).toHaveBeenCalledTimes(1);
-        const call = mockConsoleError.mock.calls[0][0];
+        const call = mockConsoleError.mock.calls[0]![0];
         expect(call).toContain('error test 123');
       });
     });
@@ -184,7 +185,7 @@ describe('Logger', () => {
         logger.warn('warn message');
 
         expect(mockConsoleLog).toHaveBeenCalledTimes(1);
-        const call = mockConsoleLog.mock.calls[0][0];
+        const call = mockConsoleLog.mock.calls[0]![0];
         expect(call).toContain('WARN');
         expect(call).toContain('warn message');
         expect(call).toContain('\x1b[33m'); // yellow color
@@ -194,7 +195,7 @@ describe('Logger', () => {
         logger.warn('warn %s', 'test');
 
         expect(mockConsoleLog).toHaveBeenCalledTimes(1);
-        const call = mockConsoleLog.mock.calls[0][0];
+        const call = mockConsoleLog.mock.calls[0]![0];
         expect(call).toContain('warn test');
       });
     });
@@ -204,7 +205,7 @@ describe('Logger', () => {
         logger.info('info message');
 
         expect(mockConsoleLog).toHaveBeenCalledTimes(1);
-        const call = mockConsoleLog.mock.calls[0][0];
+        const call = mockConsoleLog.mock.calls[0]![0];
         expect(call).toContain('INFO');
         expect(call).toContain('info message');
         expect(call).toContain('\x1b[34m'); // blue color
@@ -214,7 +215,7 @@ describe('Logger', () => {
         logger.info('info %d %j', 42, { key: 'value' });
 
         expect(mockConsoleLog).toHaveBeenCalledTimes(1);
-        const call = mockConsoleLog.mock.calls[0][0];
+        const call = mockConsoleLog.mock.calls[0]![0];
         expect(call).toContain('info 42 {"key":"value"}');
       });
     });
@@ -224,7 +225,7 @@ describe('Logger', () => {
         logger.debug('debug message');
 
         expect(mockConsoleLog).toHaveBeenCalledTimes(1);
-        const call = mockConsoleLog.mock.calls[0][0];
+        const call = mockConsoleLog.mock.calls[0]![0];
         expect(call).toContain('DEBUG');
         expect(call).toContain('debug message');
         expect(call).toContain('\x1b[2m'); // dim color
@@ -234,7 +235,7 @@ describe('Logger', () => {
         logger.debug('debug %s test', 'argument');
 
         expect(mockConsoleLog).toHaveBeenCalledTimes(1);
-        const call = mockConsoleLog.mock.calls[0][0];
+        const call = mockConsoleLog.mock.calls[0]![0];
         expect(call).toContain('debug argument test');
       });
     });
@@ -250,21 +251,21 @@ describe('Logger', () => {
     it('should format string placeholders', () => {
       logger.info('Hello %s', 'world');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Hello world');
     });
 
     it('should format number placeholders', () => {
       logger.info('Count: %d', 42);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Count: 42');
     });
 
     it('should format JSON placeholders', () => {
       logger.info('Data: %j', { key: 'value', num: 123 });
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Data: {"key":"value","num":123}');
     });
 
@@ -274,42 +275,42 @@ describe('Logger', () => {
 
       logger.info('Circular: %j', obj);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Circular: [Circular]');
     });
 
     it('should handle escaped percent signs', () => {
       logger.info('Literal %% sign');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Literal % sign');
     });
 
     it('should handle mixed placeholders', () => {
       logger.info('String: %s, Number: %d, JSON: %j, Literal: %%', 'test', 42, { a: 1 });
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('String: test, Number: 42, JSON: {"a":1}, Literal: %');
     });
 
     it('should handle placeholders without arguments', () => {
       logger.info('Missing args %s %d %j');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Missing args %s %d %j');
     });
 
     it('should handle more arguments than placeholders', () => {
       logger.info('Only %s', 'one', 'two', 'three');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Only one');
     });
 
     it('should handle messages without placeholders but with arguments', () => {
       logger.info('No placeholders', 'arg1', 'arg2');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('No placeholders');
     });
   });
@@ -321,7 +322,7 @@ describe('Logger', () => {
 
       logger.info('test message');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toMatch(/\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\]/);
       expect(call).toContain(before);
     });
@@ -460,10 +461,10 @@ describe('Logger', () => {
       logger.info('info');
       logger.debug('debug');
 
-      const errorCall = mockConsoleError.mock.calls[0][0];
-      const warnCall = mockConsoleLog.mock.calls[0][0];
-      const infoCall = mockConsoleLog.mock.calls[1][0];
-      const debugCall = mockConsoleLog.mock.calls[2][0];
+      const errorCall = mockConsoleError.mock.calls[0]![0];
+      const warnCall = mockConsoleLog.mock.calls[0]![0];
+      const infoCall = mockConsoleLog.mock.calls[1]![0];
+      const debugCall = mockConsoleLog.mock.calls[2]![0];
 
       expect(errorCall).toContain('\x1b[31m'); // red
       expect(warnCall).toContain('\x1b[33m'); // yellow
@@ -487,10 +488,10 @@ describe('Logger', () => {
       logger.info('info');
       logger.debug('debug');
 
-      const errorCall = mockConsoleError.mock.calls[0][0];
-      const warnCall = mockConsoleLog.mock.calls[0][0];
-      const infoCall = mockConsoleLog.mock.calls[1][0];
-      const debugCall = mockConsoleLog.mock.calls[2][0];
+      const errorCall = mockConsoleError.mock.calls[0]![0];
+      const warnCall = mockConsoleLog.mock.calls[0]![0];
+      const infoCall = mockConsoleLog.mock.calls[1]![0];
+      const debugCall = mockConsoleLog.mock.calls[2]![0];
 
       expect(errorCall).toContain('ERROR');
       expect(warnCall).toContain('WARN ');
@@ -505,7 +506,7 @@ describe('Logger', () => {
 
       logger.info('Value: %s, Number: %d', undefined, null);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Value: undefined, Number: 0');
     });
 
@@ -514,7 +515,7 @@ describe('Logger', () => {
 
       logger.info('Empty: "%s"', '');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Empty: ""');
     });
 
@@ -532,7 +533,7 @@ describe('Logger', () => {
 
       logger.info('Complex: %j', complexObj);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('"string":"value"');
       expect(call).toContain('"number":42');
       expect(call).toContain('"boolean":true');
@@ -548,7 +549,7 @@ describe('Logger', () => {
 
       logger.info(longMessage);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain(longMessage);
     });
 
@@ -557,7 +558,7 @@ describe('Logger', () => {
 
       logger.info('Progress: %% complete', 50);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Progress: % complete');
     });
 
@@ -567,7 +568,7 @@ describe('Logger', () => {
       // Use an unknown placeholder that will hit the default case
       logger.info('Unknown: %x placeholder', 'value');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Unknown: %x placeholder'); // Should remain unchanged
     });
 
@@ -576,7 +577,7 @@ describe('Logger', () => {
 
       logger.info('First %% and second %% placeholders');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       // The %% should be replaced with % in the formatted message
       expect(call).toContain('First % and second % placeholders');
     });
@@ -586,7 +587,7 @@ describe('Logger', () => {
 
       logger.info('Valid: %s, Invalid: %z, Percent: %%', 'test');
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('Valid: test, Invalid: %z, Percent: %');
     });
 
@@ -662,7 +663,7 @@ describe('Logger', () => {
       // Test with valid placeholders to ensure switch break works properly
       logger.info('String: %s, Number: %d', 'test', 123);
 
-      const call = mockConsoleLog.mock.calls[0][0];
+      const call = mockConsoleLog.mock.calls[0]![0];
       expect(call).toContain('String: test, Number: 123');
     });
   });

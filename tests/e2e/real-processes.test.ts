@@ -1,6 +1,8 @@
+import { describe, it, expect, afterEach } from 'vitest';
 /**
  * End-to-end tests against real processes listening on ephemeral ports.
- * Only processes spawned by these tests are ever terminated.
+ * Only processes spawned by these tests are ever terminated: tests/setup.ts
+ * blocks signals to every PID not registered with allowSignals().
  */
 import { spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
@@ -12,6 +14,7 @@ import {
   isPortAvailable,
   waitForPort,
 } from '../../src/index';
+import { allowSignals } from '../setup';
 
 const isWindows = process.platform === 'win32';
 const children: ChildProcess[] = [];
@@ -29,6 +32,7 @@ function start(code: string): Promise<Started> {
     stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
   });
   children.push(child);
+  allowSignals(child.pid);
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
     child.once('exit', (exitCode, signal) => resolve({ code: exitCode, signal }))
   );
@@ -36,7 +40,8 @@ function start(code: string): Promise<Started> {
     child.once('error', reject);
     child.stdout?.once('data', (data: Buffer) => {
       const [port, ...extra] = String(data).trim().split(/\s+/).map(Number);
-      resolve({ child, port, extra, exited });
+      extra.forEach(allowSignals); // PIDs the child spawned itself
+      resolve({ child, port: port!, extra, exited });
     });
   });
 }
@@ -107,7 +112,7 @@ describe('real listeners', () => {
       const [result] = await new PortTerminator({ silent: true }).terminateWithDetails([
         server.port,
       ]);
-      expect(result.success).toBe(true);
+      expect(result!.success).toBe(true);
       await server.exited;
       expect(alive(client.child.pid as number)).toBe(true);
     } finally {
@@ -125,7 +130,7 @@ describe('real listeners', () => {
     const elapsed = Date.now() - started;
 
     expect(result).toMatchObject({ success: true });
-    expect(result.processes.map((p) => p.pid)).toEqual([server.child.pid]);
+    expect(result!.processes.map((p) => p.pid)).toEqual([server.child.pid]);
     const exit = await server.exited;
     expect(isWindows ? 'SIGKILL' : exit.signal).toBe('SIGKILL'); // Windows reports exit codes, not signals
     expect(elapsed).toBeLessThan(3000);
@@ -147,7 +152,7 @@ describe('real listeners', () => {
         worker.send('server', s);
         worker.on('message', () => console.log(s.address().port, worker.pid));
       });`);
-    const workerPid = server.extra[0];
+    const workerPid = server.extra[0]!;
     try {
       const pids = (await getProcessesOnPort(server.port)).map((p) => p.pid).sort((a, b) => a - b);
       expect(pids).toEqual([server.child.pid as number, workerPid].sort((a, b) => a - b));
@@ -195,8 +200,8 @@ describe('real listeners', () => {
       const [result] = await new PortTerminator({ silent: true, force: true }).terminateWithDetails(
         [port]
       );
-      expect(result.success).toBe(false);
-      expect(result.error).toMatch(/refusing to terminate the current process/);
+      expect(result!.success).toBe(false);
+      expect(result!.error).toMatch(/refusing to terminate the current process/);
       expect(await isPortAvailable(port)).toBe(false);
     } finally {
       await new Promise((resolve) => own.close(resolve));

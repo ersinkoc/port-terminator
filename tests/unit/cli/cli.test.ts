@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CLI } from '../../../src/cli/index';
 import { PortTerminator } from '../../../src/index';
 import { ProcessFinder } from '../../../src/core/process-finder';
@@ -21,18 +22,18 @@ async function runCli(args: string[]): Promise<RunResult> {
     exited = resolve;
   });
 
-  jest.spyOn(console, 'log').mockImplementation((...parts: unknown[]) => {
+  vi.spyOn(console, 'log').mockImplementation((...parts: unknown[]) => {
     stdout += parts.join(' ') + '\n';
   });
-  jest.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
+  vi.spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
     stderr += parts.join(' ') + '\n';
   });
-  jest.spyOn(process.stdout, 'write').mockImplementation(((chunk: string, cb?: () => void) => {
+  vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string, cb?: () => void) => {
     stdout += chunk;
     cb?.();
     return true;
   }) as typeof process.stdout.write);
-  jest.spyOn(process, 'exit').mockImplementation(((exitCode?: number) => {
+  vi.spyOn(process, 'exit').mockImplementation(((exitCode?: number) => {
     code = exitCode;
     exited();
     return undefined as never;
@@ -57,7 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
   delete process.env.NO_COLOR;
 });
 
@@ -73,7 +74,7 @@ describe('CLI', () => {
   });
 
   it('exits 1 with a usage hint on invalid arguments, without killing anything', async () => {
-    const terminate = jest.spyOn(PortTerminator.prototype, 'terminateWithDetails');
+    const terminate = vi.spyOn(PortTerminator.prototype, 'terminateWithDetails');
     for (const args of [['80abc'], ['3000', '--forse'], ['3000', '-t', 'x'], ['70000']]) {
       const result = await runCli(args);
       expect(result.code).toBe(1);
@@ -89,7 +90,7 @@ describe('CLI', () => {
   });
 
   it('terminates ports and reports the result', async () => {
-    const terminate = jest
+    const terminate = vi
       .spyOn(PortTerminator.prototype, 'terminateWithDetails')
       .mockResolvedValue([{ port: 3000, success: true, processes: [proc(42, 3000)] }]);
     const result = await runCli(['3000', '-g', '100', '-m', 'tcp']);
@@ -105,7 +106,7 @@ describe('CLI', () => {
       { port: 3001, success: false, processes: [], error: 'PID 7 (x): Permission denied' },
       { port: 3002, success: false, processes: [] },
     ];
-    jest.spyOn(PortTerminator.prototype, 'terminateWithDetails').mockResolvedValue(results);
+    vi.spyOn(PortTerminator.prototype, 'terminateWithDetails').mockResolvedValue(results);
     const result = await runCli(['3000', '3001', '3002']);
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/Port 3001: PID 7 \(x\): Permission denied/);
@@ -113,10 +114,10 @@ describe('CLI', () => {
   });
 
   it('keeps --json output free of log lines when processes are terminated', async () => {
-    jest
+    vi
       .spyOn(ProcessFinder.prototype, 'lookupPort')
       .mockResolvedValue({ processes: [proc(42, 3000)], hiddenListeners: 0 });
-    jest
+    vi
       .spyOn(ProcessKiller.prototype, 'terminateProcesses')
       .mockImplementation(async (processes) => ({ killed: processes, failed: [] }));
     const result = await runCli(['3000', '--json']);
@@ -125,7 +126,7 @@ describe('CLI', () => {
   });
 
   it('prints machine-readable JSON', async () => {
-    jest
+    vi
       .spyOn(PortTerminator.prototype, 'terminateWithDetails')
       .mockResolvedValue([{ port: 3000, success: true, processes: [proc(42, 3000)] }]);
     const result = await runCli(['3000', '--json']);
@@ -140,8 +141,8 @@ describe('CLI', () => {
   });
 
   it('dry run lists processes without terminating them', async () => {
-    const terminate = jest.spyOn(PortTerminator.prototype, 'terminateWithDetails');
-    jest
+    const terminate = vi.spyOn(PortTerminator.prototype, 'terminateWithDetails');
+    vi
       .spyOn(ProcessFinder.prototype, 'findByPort')
       .mockImplementation(async (port) => (port === 3000 ? [proc(42, 3000)] : []));
 
@@ -161,7 +162,7 @@ describe('CLI', () => {
   });
 
   it('dry run fails loudly when the lookup fails', async () => {
-    jest
+    vi
       .spyOn(ProcessFinder.prototype, 'findByPort')
       .mockRejectedValue(new Error('no lookup tool'));
     const result = await runCli(['3000', '--dry-run']);
@@ -170,7 +171,7 @@ describe('CLI', () => {
   });
 
   it('reports unexpected errors from the terminator', async () => {
-    jest
+    vi
       .spyOn(PortTerminator.prototype, 'terminateWithDetails')
       .mockRejectedValueOnce(new PortTerminatorError('nope', ErrorCode.PERMISSION_DENIED))
       .mockRejectedValueOnce('weird');
@@ -182,7 +183,7 @@ describe('CLI', () => {
   });
 
   it('--silent suppresses success output', async () => {
-    jest
+    vi
       .spyOn(PortTerminator.prototype, 'terminateWithDetails')
       .mockResolvedValue([{ port: 3000, success: true, processes: [proc(1, 3000)] }]);
     const result = await runCli(['3000', '-s']);

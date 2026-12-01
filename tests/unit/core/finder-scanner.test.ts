@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { ProcessFinder } from '../../../src/core/process-finder';
 import { PortScanner } from '../../../src/core/port-scanner';
 import type { IPlatformImplementation } from '../../../src/types';

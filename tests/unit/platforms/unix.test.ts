@@ -1,3 +1,4 @@
+import { describe, it, expect, vi } from 'vitest';
 import { LinuxPlatform } from '../../../src/platforms/linux';
 import { MacOSPlatform } from '../../../src/platforms/macos';
 import {
@@ -133,13 +134,13 @@ describe('LinuxPlatform', () => {
   it('keeps lookup results when ps is unavailable', async () => {
     const { run } = fakeRunner({ ss: (args) => (args[0] === '-tlnp' ? SS_TCP : '') });
     const [info] = await new LinuxPlatform({ run }).findProcessesByPort(3000);
-    expect(info.pid).toBe(4242);
-    expect(info.command).toBeUndefined();
+    expect(info!.pid).toBe(4242);
+    expect(info!.command).toBeUndefined();
   });
 
   describe('signals', () => {
     it('sends SIGTERM, or SIGKILL when forced, via process.kill semantics', async () => {
-      const kill = jest.fn();
+      const kill = vi.fn();
       const platform = new LinuxPlatform({ run: fakeRunner({}).run, kill });
       await expect(platform.killProcess(123)).resolves.toBe(true);
       await expect(platform.killProcess(123, true)).resolves.toBe(true);
@@ -150,7 +151,7 @@ describe('LinuxPlatform', () => {
     });
 
     it('treats an already-exited process as killed', async () => {
-      const kill = jest.fn(() => {
+      const kill = vi.fn(() => {
         throw errno('ESRCH');
       });
       await expect(new LinuxPlatform({ kill }).killProcess(1234)).resolves.toBe(true);
@@ -235,8 +236,8 @@ describe('MacOSPlatform', () => {
         command: 'nginx: master process',
       },
     ]);
-    expect(calls[0].args).toEqual(['-nP', '-iTCP:8080', '-sTCP:LISTEN', '-FpcLn']);
-    expect(calls[1].args).toEqual(['-nP', '-iUDP:8080', '-FpcLn']);
+    expect(calls[0]!.args).toEqual(['-nP', '-iTCP:8080', '-sTCP:LISTEN', '-FpcLn']);
+    expect(calls[1]!.args).toEqual(['-nP', '-iUDP:8080', '-FpcLn']);
   });
 
   it('detects listeners lsof cannot attribute through netstat', async () => {

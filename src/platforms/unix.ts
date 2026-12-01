@@ -74,6 +74,7 @@ export abstract class UnixPlatform implements IPlatformImplementation {
     return { processes: unique, hiddenListeners };
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- interface method; async turns kill errors into rejections
   async killProcess(pid: number, force = false): Promise<boolean> {
     const signal: NodeJS.Signals = force ? 'SIGKILL' : 'SIGTERM';
     try {
@@ -102,6 +103,7 @@ export abstract class UnixPlatform implements IPlatformImplementation {
   }
 
   /** A zombie has exited (and released its sockets) but still answers signal 0. */
+  // eslint-disable-next-line @typescript-eslint/require-await -- overridden by platforms that must await a lookup
   protected async isZombie(_pid: number): Promise<boolean> {
     return false;
   }

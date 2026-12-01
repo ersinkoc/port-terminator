@@ -218,7 +218,7 @@ async function runDevelopmentWorkflowExample() {
     
     if (error.name === 'PermissionError') {
       console.error('\n💡 Try running with elevated privileges:');
-      console.error('   - Linux/Mac: sudo node development-workflow.js');
+      console.error('   - Linux/Mac: sudo node development-workflow.cjs');
       console.error('   - Windows: Run as Administrator');
     }
   }

@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { validateTimeout } from '../../../src/utils/validators';
 
 describe('Bug #3 Fix: validateTimeout Error Message', () => {

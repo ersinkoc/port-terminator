@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 /**
  * Bug Fix Tests - Protocol Validation in CLI Parser
  * BUG-ID: BUG-2025-003

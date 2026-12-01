@@ -1,3 +1,4 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   PortTerminator,
   killPort,
@@ -22,7 +23,7 @@ const proc = (pid: number, port: number): IProcessInfo => ({
 });
 
 function mockLookup(table: Record<number, IPortLookup | Error | (() => Promise<IPortLookup>)>) {
-  return jest.spyOn(ProcessFinder.prototype, 'lookupPort').mockImplementation(async (port) => {
+  return vi.spyOn(ProcessFinder.prototype, 'lookupPort').mockImplementation(async (port) => {
     const entry = table[port];
     if (entry instanceof Error) throw entry;
     if (typeof entry === 'function') return entry();
@@ -31,12 +32,12 @@ function mockLookup(table: Record<number, IPortLookup | Error | (() => Promise<I
 }
 
 function mockKill(impl?: (processes: IProcessInfo[]) => Promise<IKillOutcome>) {
-  return jest
+  return vi
     .spyOn(ProcessKiller.prototype, 'terminateProcesses')
     .mockImplementation(impl ?? (async (processes) => ({ killed: processes, failed: [] })));
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 describe('VERSION', () => {
   it('matches package.json', () => {
@@ -96,8 +97,8 @@ describe('PortTerminator.terminate*', () => {
   it('reports which processes could not be killed and why', async () => {
     mockLookup({ 3000: { processes: [proc(10, 3000), proc(11, 3000)], hiddenListeners: 0 } });
     mockKill(async (processes) => ({
-      killed: [processes[0]],
-      failed: [{ process: processes[1], error: 'Permission denied' }],
+      killed: [processes[0]!],
+      failed: [{ process: processes[1]!, error: 'Permission denied' }],
     }));
     const terminator = new PortTerminator({ silent: true });
     const [result] = await terminator.terminateWithDetails([3000]);
@@ -113,8 +114,8 @@ describe('PortTerminator.terminate*', () => {
   it('fails (instead of claiming success) when the port is held by an invisible process', async () => {
     mockLookup({ 5432: { processes: [], hiddenListeners: 1 } });
     const [result] = await new PortTerminator({ silent: true }).terminateWithDetails([5432]);
-    expect(result.success).toBe(false);
-    expect(result.error).toMatch(/not visible to the current user/);
+    expect(result!.success).toBe(false);
+    expect(result!.error).toMatch(/not visible to the current user/);
   });
 
   it('turns lookup errors into per-port failures', async () => {
@@ -136,7 +137,7 @@ describe('PortTerminator.terminate*', () => {
     ]);
     expect(Date.now() - started).toBeLessThan(2000);
     expect(result).toMatchObject({ port: 3000, success: false });
-    expect(result.error).toMatch(/timed out after 200ms/);
+    expect(result!.error).toMatch(/timed out after 200ms/);
   });
 
   it('timeout 0 disables the overall limit', async () => {
@@ -150,7 +151,7 @@ describe('PortTerminator.terminate*', () => {
   });
 
   it('a late failure after the timeout does not become an unhandled rejection', async () => {
-    const unhandled = jest.fn();
+    const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {
       mockLookup({
@@ -178,8 +179,8 @@ describe('PortTerminator.terminate*', () => {
   });
 
   it('logs progress unless silent', async () => {
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mockLookup({
       3000: { processes: [proc(10, 3000)], hiddenListeners: 0 },
       3001: new Error('boom'),
@@ -195,8 +196,8 @@ describe('PortTerminator.terminate*', () => {
 
 describe('PortTerminator queries', () => {
   it('getProcesses / isPortAvailable validate and forward the protocol', async () => {
-    const find = jest.spyOn(ProcessFinder.prototype, 'findByPort').mockResolvedValue([proc(1, 80)]);
-    const avail = jest.spyOn(ProcessFinder.prototype, 'isPortAvailable').mockResolvedValue(false);
+    const find = vi.spyOn(ProcessFinder.prototype, 'findByPort').mockResolvedValue([proc(1, 80)]);
+    const avail = vi.spyOn(ProcessFinder.prototype, 'isPortAvailable').mockResolvedValue(false);
     const terminator = new PortTerminator({ method: 'udp' });
     expect(await terminator.getProcesses(80)).toEqual([proc(1, 80)]);
     expect(await terminator.isPortAvailable(80)).toBe(false);
@@ -207,7 +208,7 @@ describe('PortTerminator queries', () => {
   });
 
   it('waitForPort uses the given or the default timeout and throws TimeoutError', async () => {
-    const wait = jest
+    const wait = vi
       .spyOn(ProcessFinder.prototype, 'waitForPortToBeAvailable')
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(true)
@@ -225,11 +226,11 @@ describe('convenience functions', () => {
   it('wrap PortTerminator', async () => {
     mockLookup({ 3000: { processes: [proc(10, 3000)], hiddenListeners: 0 } });
     mockKill();
-    jest
+    vi
       .spyOn(ProcessFinder.prototype, 'findByPort')
       .mockImplementation(async (port) => (port === 3000 ? [proc(10, 3000), proc(11, 3000)] : []));
-    jest.spyOn(ProcessFinder.prototype, 'isPortAvailable').mockResolvedValue(true);
-    jest.spyOn(ProcessFinder.prototype, 'waitForPortToBeAvailable').mockResolvedValue(true);
+    vi.spyOn(ProcessFinder.prototype, 'isPortAvailable').mockResolvedValue(true);
+    vi.spyOn(ProcessFinder.prototype, 'waitForPortToBeAvailable').mockResolvedValue(true);
 
     expect(await killPort(3000, { silent: true })).toBe(true);
     expect(await killPorts([3000, 3001], { silent: true })).toEqual(

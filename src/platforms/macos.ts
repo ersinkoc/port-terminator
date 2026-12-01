@@ -16,7 +16,7 @@ export class MacOSPlatform extends UnixPlatform {
     return [this.lsofSource(), this.netstatSource()];
   }
 
-  async lookupPort(port: number, protocol = 'both'): Promise<IPortLookup> {
+  override async lookupPort(port: number, protocol = 'both'): Promise<IPortLookup> {
     const lookup = await super.lookupPort(port, protocol);
     if (lookup.processes.length > 0 || lookup.hiddenListeners > 0) {
       return lookup;
