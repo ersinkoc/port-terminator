@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-02
+
 ### Documentation
 - README examples are run by the test suite (`tests/readme/readme-examples.test.ts`) against an
   in-memory platform, and the shown process info is checked against a real listener the test
