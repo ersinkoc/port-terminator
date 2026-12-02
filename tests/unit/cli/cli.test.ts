@@ -143,8 +143,11 @@ describe('CLI', () => {
   it('dry run lists processes without terminating them', async () => {
     const terminate = vi.spyOn(PortTerminator.prototype, 'terminateWithDetails');
     vi
-      .spyOn(ProcessFinder.prototype, 'findByPort')
-      .mockImplementation(async (port) => (port === 3000 ? [proc(42, 3000)] : []));
+      .spyOn(ProcessFinder.prototype, 'lookupPort')
+      .mockImplementation(async (port) => ({
+        processes: port === 3000 ? [proc(42, 3000)] : [],
+        hiddenListeners: 0,
+      }));
 
     const text = await runCli(['3000', '3001', '--dry-run']);
     expect(text.code).toBe(0);
@@ -155,15 +158,56 @@ describe('CLI', () => {
     const json = await runCli(['3000', '-nj']);
     expect(JSON.parse(json.stdout).data).toEqual({
       dryRun: true,
-      ports: [{ port: 3000, processes: [proc(42, 3000)] }],
+      ports: [{ port: 3000, processes: [proc(42, 3000)], hiddenListeners: 0 }],
       totalProcesses: 1,
     });
     expect(terminate).not.toHaveBeenCalled();
   });
 
+  it('dry run reports a port held by a process the user cannot see', async () => {
+    vi
+      .spyOn(ProcessFinder.prototype, 'lookupPort')
+      .mockResolvedValue({ processes: [], hiddenListeners: 1 });
+
+    const text = await runCli(['5353', '--dry-run']);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toMatch(/Would terminate 0 process\(es\) on 1 port\(s\)/);
+    expect(text.stdout).toMatch(
+      /Port 5353:\n {2}- busy, held by a process this user cannot see \(terminating it needs elevated privileges\)/
+    );
+
+    const json = await runCli(['5353', '-nj']);
+    expect(JSON.parse(json.stdout).data.ports).toEqual([
+      { port: 5353, processes: [], hiddenListeners: 1 },
+    ]);
+  });
+
+  it('exits only after stdout and stderr are flushed', async () => {
+    vi
+      .spyOn(ProcessFinder.prototype, 'lookupPort')
+      .mockResolvedValue({ processes: [], hiddenListeners: 0 });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const pending: Array<() => void> = [];
+    const hold = ((_chunk: string, cb?: () => void) => {
+      if (cb) pending.push(cb);
+      return true;
+    }) as typeof process.stdout.write;
+    vi.spyOn(process.stdout, 'write').mockImplementation(hold);
+    vi.spyOn(process.stderr, 'write').mockImplementation(hold);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as typeof process.exit);
+
+    const run = new CLI().run(['3000', '--dry-run']);
+    // Gate: wait until both flush markers were written, then check exit has not happened yet.
+    while (pending.length < 2) await new Promise((resolve) => setImmediate(resolve));
+    expect(exit).not.toHaveBeenCalled();
+    pending.splice(0).forEach((cb) => cb());
+    await run;
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+
   it('dry run fails loudly when the lookup fails', async () => {
     vi
-      .spyOn(ProcessFinder.prototype, 'findByPort')
+      .spyOn(ProcessFinder.prototype, 'lookupPort')
       .mockRejectedValue(new Error('no lookup tool'));
     const result = await runCli(['3000', '--dry-run']);
     expect(result.code).toBe(1);

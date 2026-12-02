@@ -1,4 +1,5 @@
-import { PortTerminator, getProcessesOnPort } from '../index';
+import { PortTerminator } from '../index';
+import { ProcessFinder } from '../core/process-finder';
 import { CommandParser, UsageError } from '../utils/command-parser';
 import { Logger } from '../utils/logger';
 import type { ICliOptions, IProcessInfo } from '../types';
@@ -9,6 +10,28 @@ interface ICliResult {
   success: boolean;
   message?: string;
   data?: unknown;
+}
+
+const HIDDEN_LISTENER_NOTE =
+  'busy, held by a process this user cannot see (terminating it needs elevated privileges)';
+
+/**
+ * Waits until everything written to `stream` so far has been handed to the OS.
+ * A write callback runs after all earlier writes, so an empty write marks the end.
+ */
+function flushed(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve) => {
+    stream.write('', () => resolve());
+  });
+}
+
+/**
+ * Exits once stdout and stderr are flushed. `process.exit()` right after a write
+ * loses the tail of the output when stdout/stderr is an asynchronous pipe.
+ */
+async function exitAfterFlush(code: number): Promise<void> {
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+  process.exit(code);
 }
 
 class CLI {
@@ -39,35 +62,22 @@ class CLI {
       const result = await this.executeCommand(options);
 
       if (options.json) {
-        // Use process.stdout.write with callback to ensure buffer is flushed before exit
-        const json = JSON.stringify(result, null, 2) + '\n';
-        process.stdout.write(json, () => {
-          process.exit(result.success ? 0 : 1);
-        });
-        return;
-      }
-
-      if (result.message) {
+        process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+      } else if (result.message) {
         if (result.success) {
           this.logger.info(result.message);
         } else {
           this.logger.error(result.message);
         }
-
-        // Ensure output buffer is flushed before exit (BUG-2025-005 fix)
-        await new Promise<void>((resolve) => setImmediate(resolve));
       }
 
-      process.exit(result.success ? 0 : 1);
+      await exitAfterFlush(result.success ? 0 : 1);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error occurred';
       this.logger.error(
         error instanceof UsageError ? `${message}. Use --help for usage information.` : message
       );
-
-      // Ensure error output is flushed before exit (BUG-2025-005 fix)
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      process.exit(1);
+      await exitAfterFlush(1);
     }
   }
 
@@ -97,14 +107,14 @@ class CLI {
     const results: Array<{
       port: number;
       processes: IProcessInfo[];
+      /** Sockets on the port whose owning process this user cannot see (and cannot terminate). */
+      hiddenListeners: number;
     }> = [];
+    const finder = new ProcessFinder();
 
     for (const port of ports) {
-      const processes = await getProcessesOnPort(port, {
-        method: options.method,
-        silent: true,
-      });
-      results.push({ port, processes });
+      const { processes, hiddenListeners } = await finder.lookupPort(port, options.method);
+      results.push({ port, processes, hiddenListeners });
     }
 
     const totalProcesses = results.reduce((sum, result) => sum + result.processes.length, 0);
@@ -123,13 +133,16 @@ class CLI {
     let message = `Dry run: Would terminate ${totalProcesses} process(es) on ${ports.length} port(s)\n`;
 
     for (const result of results) {
-      if (result.processes.length > 0) {
+      if (result.processes.length > 0 || result.hiddenListeners > 0) {
         message += `\nPort ${result.port}:\n`;
         for (const process of result.processes) {
           message += `  - PID ${process.pid}: ${process.name} (${process.protocol})\n`;
           if (process.command) {
             message += `    Command: ${process.command}\n`;
           }
+        }
+        if (result.hiddenListeners > 0) {
+          message += `  - ${HIDDEN_LISTENER_NOTE}\n`;
         }
       }
     }

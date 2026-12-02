@@ -2,7 +2,7 @@
 // scratch project created by scripts/check-package.mjs).
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
-const { existsSync, mkdtempSync, rmSync } = require('node:fs');
+const { existsSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
@@ -43,6 +43,35 @@ function run(name, args) {
   }
   assert.equal(existsSync(marker), false, 'shell payload was executed');
   rmSync(dir, { recursive: true, force: true });
+
+  // Output written right before exiting is not lost when stdout/stderr is an
+  // asynchronous pipe (a parent Node process reading it). A preload pads every
+  // write to 2 MiB, far beyond what a pipe buffers, so an early process.exit() would cut it.
+  const padDir = mkdtempSync(join(tmpdir(), 'pt-flush-'));
+  try {
+    const preload = join(padDir, 'pad.cjs');
+    writeFileSync(
+      preload,
+      "const PAD='x'.repeat(2*1024*1024);for(const s of [process.stdout,process.stderr]){const w=s.write.bind(s);s.write=(c,...r)=>w(String(c).length?PAD+String(c):c,...r);}"
+    );
+    const piped = (args) =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, ['--require', preload, join(pkgDir, pkg.bin.pt), ...args], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
+        child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
+      });
+    const usage = await piped(['--forse']);
+    assert.equal(usage.status, 1);
+    const tail = 'Unknown option: --forse. Use --help for usage information.\n';
+    assert.ok(usage.stderr.endsWith(tail), `stderr was cut short (${usage.stderr.length} bytes received)`);
+  } finally {
+    rmSync(padDir, { recursive: true, force: true });
+  }
 
   // End to end: a real listener on an ephemeral port is found and terminated.
   const server = spawn(

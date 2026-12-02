@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `--dry-run` reported "Would terminate 0 process(es)" for a port held by a process the
+  current user cannot see, without saying the port is busy. It now lists such ports as
+  "busy, held by a process this user cannot see (terminating it needs elevated
+  privileges)", and the `--dry-run --json` output has a `hiddenListeners` count for every
+  port. The dry run still exits with 0.
+- The CLI could lose the end of its output when stdout or stderr is an asynchronous pipe
+  (for example when another Node.js process runs it and reads the output): it called
+  `process.exit()` right after writing. It now exits only after stdout and stderr are
+  flushed.
+
 ## [1.2.1] - 2026-12-02
 
 ### Fixed
