@@ -241,9 +241,9 @@ describe('convenience functions', () => {
   it('wrap PortTerminator', async () => {
     mockLookup({ 3000: { processes: [proc(10, 3000)], hiddenListeners: 0 } });
     mockKill();
-    vi
-      .spyOn(ProcessFinder.prototype, 'findByPort')
-      .mockImplementation(async (port) => (port === 3000 ? [proc(10, 3000), proc(11, 3000)] : []));
+    vi.spyOn(ProcessFinder.prototype, 'findByPort').mockImplementation(async (port) =>
+      port === 3000 ? [proc(10, 3000), proc(11, 3000)] : []
+    );
     vi.spyOn(ProcessFinder.prototype, 'isPortAvailable').mockResolvedValue(true);
     vi.spyOn(ProcessFinder.prototype, 'waitForPortToBeAvailable').mockResolvedValue(true);
 

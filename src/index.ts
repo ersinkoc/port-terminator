@@ -211,7 +211,9 @@ export class PortTerminator {
     );
 
     // Killing the visible processes cannot free a port that a hidden one still holds.
-    const errors = failed.map(({ process: info, error }) => `PID ${info.pid} (${info.name}): ${error}`);
+    const errors = failed.map(
+      ({ process: info, error }) => `PID ${info.pid} (${info.name}): ${error}`
+    );
     if (hiddenListeners > 0) errors.push(hiddenError);
     const result: ITerminationResult = { port, success: errors.length === 0, processes: killed };
     if (errors.length > 0) {

@@ -13,13 +13,16 @@ export function allowSignals(pid: number | undefined): void {
   if (pid !== undefined) allowed.add(pid);
 }
 
-process.kill = ((pid: number, signal?: string | number): true => {
+process.kill = (pid: number, signal?: string | number): true => {
   if (signal === 0 || allowed.has(pid)) return realKill(pid, signal);
   blocked.push(`${pid} ${String(signal ?? 'SIGTERM')}`);
-  throw Object.assign(new Error(`test guard: refusing to signal pid ${pid}, which the tests did not start`), {
-    code: 'EPERM',
-  });
-});
+  throw Object.assign(
+    new Error(`test guard: refusing to signal pid ${pid}, which the tests did not start`),
+    {
+      code: 'EPERM',
+    }
+  );
+};
 
 afterEach(() => {
   expect(blocked.splice(0), 'signals to processes the tests did not start').toEqual([]);

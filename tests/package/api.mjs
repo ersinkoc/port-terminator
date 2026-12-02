@@ -17,14 +17,22 @@ for (const mod of [esm, cjs]) {
 
 const server = spawn(
   process.execPath,
-  ['-e', "const s=require('net').createServer().listen(0,'127.0.0.1',()=>console.log(s.address().port))"],
+  [
+    '-e',
+    "const s=require('net').createServer().listen(0,'127.0.0.1',()=>console.log(s.address().port))",
+  ],
   { stdio: ['ignore', 'pipe', 'inherit'] }
 );
 try {
-  const port = await new Promise((resolve) => server.stdout.once('data', (d) => resolve(Number(String(d).trim()))));
+  const port = await new Promise((resolve) =>
+    server.stdout.once('data', (d) => resolve(Number(String(d).trim())))
+  );
   const exited = new Promise((resolve) => server.once('exit', resolve));
 
-  assert.deepEqual((await cjs.getProcessesOnPort(port)).map((p) => p.pid), [server.pid]);
+  assert.deepEqual(
+    (await cjs.getProcessesOnPort(port)).map((p) => p.pid),
+    [server.pid]
+  );
   assert.equal(await esm.isPortAvailable(port), false);
   assert.equal(await esm.killPort(port, { silent: true }), true);
   await exited;

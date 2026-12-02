@@ -20,7 +20,10 @@ function bin(name) {
 
 function run(name, args) {
   const { command, prefix } = bin(name);
-  return spawnSync(command, [...prefix, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+  return spawnSync(command, [...prefix, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1' },
+  });
 }
 
 (async () => {
@@ -36,7 +39,12 @@ function run(name, args) {
   // Invalid input is rejected with exit code 1 and never reaches a shell.
   const dir = mkdtempSync(join(tmpdir(), 'pt-smoke-'));
   const marker = join(dir, 'pwned');
-  for (const args of [[`3000; touch ${marker}`], ['$(touch ' + marker + ')'], ['70000'], ['3000', '--forse']]) {
+  for (const args of [
+    [`3000; touch ${marker}`],
+    ['$(touch ' + marker + ')'],
+    ['70000'],
+    ['3000', '--forse'],
+  ]) {
     const result = run('pt', args);
     assert.equal(result.status, 1, `pt ${args.join(' ')} should fail`);
     assert.match(result.stderr, /Invalid port|Unknown option/);
@@ -56,9 +64,13 @@ function run(name, args) {
     );
     const piped = (args) =>
       new Promise((resolve) => {
-        const child = spawn(process.execPath, ['--require', preload, join(pkgDir, pkg.bin.pt), ...args], {
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
+        const child = spawn(
+          process.execPath,
+          ['--require', preload, join(pkgDir, pkg.bin.pt), ...args],
+          {
+            stdio: ['ignore', 'pipe', 'pipe'],
+          }
+        );
         let stdout = '';
         let stderr = '';
         child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
@@ -68,7 +80,10 @@ function run(name, args) {
     const usage = await piped(['--forse']);
     assert.equal(usage.status, 1);
     const tail = 'Unknown option: --forse. Use --help for usage information.\n';
-    assert.ok(usage.stderr.endsWith(tail), `stderr was cut short (${usage.stderr.length} bytes received)`);
+    assert.ok(
+      usage.stderr.endsWith(tail),
+      `stderr was cut short (${usage.stderr.length} bytes received)`
+    );
   } finally {
     rmSync(padDir, { recursive: true, force: true });
   }
@@ -76,22 +91,33 @@ function run(name, args) {
   // End to end: a real listener on an ephemeral port is found and terminated.
   const server = spawn(
     process.execPath,
-    ['-e', "process.on('SIGTERM',()=>{});const s=require('net').createServer().listen(0,'127.0.0.1',()=>console.log(s.address().port))"],
+    [
+      '-e',
+      "process.on('SIGTERM',()=>{});const s=require('net').createServer().listen(0,'127.0.0.1',()=>console.log(s.address().port))",
+    ],
     { stdio: ['ignore', 'pipe', 'inherit'] }
   );
   try {
-    const port = await new Promise((resolve) => server.stdout.once('data', (d) => resolve(Number(String(d).trim()))));
+    const port = await new Promise((resolve) =>
+      server.stdout.once('data', (d) => resolve(Number(String(d).trim())))
+    );
     const exited = new Promise((resolve) => server.once('exit', resolve));
 
     const dry = run('pt', [String(port), '--dry-run', '--json']);
     assert.equal(dry.status, 0, dry.stderr);
-    assert.deepEqual(JSON.parse(dry.stdout).data.ports[0].processes.map((p) => p.pid), [server.pid]);
+    assert.deepEqual(
+      JSON.parse(dry.stdout).data.ports[0].processes.map((p) => p.pid),
+      [server.pid]
+    );
 
     const kill = run('port-terminator', [String(port), '--json', '--graceful-timeout', '300']);
     assert.equal(kill.status, 0, kill.stderr);
     const report = JSON.parse(kill.stdout);
     assert.equal(report.success, true);
-    assert.deepEqual(report.data.results[0].processes.map((p) => p.pid), [server.pid]);
+    assert.deepEqual(
+      report.data.results[0].processes.map((p) => p.pid),
+      [server.pid]
+    );
     await exited;
 
     // The port is free now. --dry-run: another process may grab a freed ephemeral
