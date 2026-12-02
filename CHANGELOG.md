@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `terminate()`, `killPort()`, `killPorts()`, `terminateWithDetails()` and the CLI
+  reported success (exit code 0) after killing the visible processes on a port even
+  when a process not visible to the current user (for example another user's UDP
+  socket on the same port) still held it. Such ports now fail with the "not visible to
+  the current user" error, and the processes that were terminated are still listed.
+
 ## [1.2.0] - 2026-12-02
 
 ### Changed

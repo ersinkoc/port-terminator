@@ -195,14 +195,10 @@ export class PortTerminator {
       this.options.method
     );
 
+    const hiddenError = `Port ${port} is in use by a process that is not visible to the current user (try again with elevated privileges)`;
     if (processes.length === 0) {
       if (hiddenListeners > 0) {
-        return {
-          port,
-          success: false,
-          processes: [],
-          error: `Port ${port} is in use by a process that is not visible to the current user (try again with elevated privileges)`,
-        };
+        return { port, success: false, processes: [], error: hiddenError };
       }
       return { port, success: true, processes: [] };
     }
@@ -214,11 +210,12 @@ export class PortTerminator {
       this.options.gracefulTimeout
     );
 
-    const result: ITerminationResult = { port, success: failed.length === 0, processes: killed };
-    if (failed.length > 0) {
-      result.error = failed
-        .map(({ process: info, error }) => `PID ${info.pid} (${info.name}): ${error}`)
-        .join('; ');
+    // Killing the visible processes cannot free a port that a hidden one still holds.
+    const errors = failed.map(({ process: info, error }) => `PID ${info.pid} (${info.name}): ${error}`);
+    if (hiddenListeners > 0) errors.push(hiddenError);
+    const result: ITerminationResult = { port, success: errors.length === 0, processes: killed };
+    if (errors.length > 0) {
+      result.error = errors.join('; ');
     }
     return result;
   }

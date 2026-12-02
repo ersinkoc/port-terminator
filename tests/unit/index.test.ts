@@ -118,6 +118,21 @@ describe('PortTerminator.terminate*', () => {
     expect(result!.error).toMatch(/not visible to the current user/);
   });
 
+  it('fails when an invisible process still holds the port after the visible ones were killed', async () => {
+    mockLookup({ 5353: { processes: [proc(11, 5353)], hiddenListeners: 1 } });
+    mockKill();
+    const terminator = new PortTerminator({ silent: true });
+    const [result] = await terminator.terminateWithDetails([5353]);
+    expect(result).toEqual({
+      port: 5353,
+      success: false,
+      processes: [proc(11, 5353)],
+      error:
+        'Port 5353 is in use by a process that is not visible to the current user (try again with elevated privileges)',
+    });
+    expect(await terminator.terminate(5353)).toBe(false);
+  });
+
   it('turns lookup errors into per-port failures', async () => {
     mockLookup({ 3001: new Error('No port lookup tool found') });
     const results = await new PortTerminator({ silent: true }).terminateMultiple([3000, 3001]);
