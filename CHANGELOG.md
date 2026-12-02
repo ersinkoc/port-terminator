@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
 ### Fixed
 - `--dry-run` reported "Would terminate 0 process(es)" for a port held by a process the
   current user cannot see, without saying the port is busy. It now lists such ports as
