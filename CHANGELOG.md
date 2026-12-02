@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- README examples are run by the test suite (`tests/readme/readme-examples.test.ts`) against an
+  in-memory platform, and the shown process info is checked against a real listener the test
+  starts on an ephemeral port; the test fails when a README example changes without it. The
+  `terminateWithDetails` example now shows the real error text for a port held by another
+  user's process (`PID 4321 (node): Permission denied when trying to kill process 4321`).
+
 ## [1.3.0] - 2026-12-02
 
 ### Fixed

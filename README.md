@@ -120,7 +120,7 @@ console.log(results);
     port: 8080,
     success: false,
     processes: [],
-    error: "Permission denied"
+    error: 'PID 4321 (node): Permission denied when trying to kill process 4321'
   }
 ]
 */
