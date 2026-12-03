@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A `timeout` above 2147483647 ms (about 24.8 days; e.g. `--timeout 99999999999` or a large
+  number meant as "no limit") made every terminate call fail with `TimeoutError` after about
+  1 ms, because `setTimeout` cannot wait that long and fires almost at once. The overall limit
+  is now waited out in chunks, so any finite timeout is honoured (`0` still disables it).
+
 ## [1.3.1] - 2026-12-02
 
 ### Documentation

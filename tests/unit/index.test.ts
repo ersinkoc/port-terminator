@@ -165,6 +165,35 @@ describe('PortTerminator.terminate*', () => {
     expect(await new PortTerminator({ timeout: 0, silent: true }).terminate(3000)).toBe(true);
   });
 
+  it('honours a timeout longer than the 32-bit setTimeout limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const MAX = 2 ** 31 - 1;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      mockLookup({
+        3000: async () => {
+          await gate;
+          return { processes: [], hiddenListeners: 0 };
+        },
+      });
+      const terminator = new PortTerminator({ timeout: MAX + 5000, silent: true });
+
+      const slow = terminator.terminateWithDetails([3000]);
+      await vi.advanceTimersByTimeAsync(MAX);
+      release();
+      expect((await slow)[0]).toMatchObject({ port: 3000, success: true });
+
+      mockLookup({ 3000: () => new Promise<IPortLookup>(() => undefined) });
+      const stuck = terminator.terminateWithDetails([3000]);
+      await vi.advanceTimersByTimeAsync(MAX + 5000);
+      expect((await stuck)[0]!.error).toMatch(/timed out after 2147488647ms/);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a late failure after the timeout does not become an unhandled rejection', async () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);

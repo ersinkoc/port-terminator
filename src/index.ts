@@ -10,6 +10,9 @@ import {
 import { TimeoutError } from './errors';
 import { Logger } from './utils/logger';
 
+/** Largest delay setTimeout accepts (2^31-1 ms, about 24.8 days). */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 /**
  * Main class for terminating processes running on specified ports.
  *
@@ -232,10 +235,19 @@ export class PortTerminator {
 
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new TimeoutError(`terminate(${port})`, this.options.timeout)),
-        Math.max(0, deadline - Date.now())
-      );
+      // setTimeout fires after ~1 ms for delays above 2^31-1 ms, so long limits are
+      // waited out in chunks.
+      const arm = (): void => {
+        const remaining = Math.max(0, deadline - Date.now());
+        timer =
+          remaining > MAX_TIMER_DELAY_MS
+            ? setTimeout(arm, MAX_TIMER_DELAY_MS)
+            : setTimeout(
+                () => reject(new TimeoutError(`terminate(${port})`, this.options.timeout)),
+                remaining
+              );
+      };
+      arm();
     });
 
     try {
