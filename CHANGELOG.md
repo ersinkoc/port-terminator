@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-04
+
 ### Fixed
 - A `timeout` above 2147483647 ms (about 24.8 days; e.g. `--timeout 99999999999` or a large
   number meant as "no limit") made every terminate call fail with `TimeoutError` after about
